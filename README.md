@@ -200,3 +200,7 @@ MoP (5.4.8): the class/spell system, talent trees, LFG internals, packet/opcode
 layout, and many core APIs differ substantially. Upstream also requires a
 *forked core* with extra hooks, so a straight copy does not compile. `PORTING.md`
 describes the staged approach used here.
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE.md).
