@@ -204,3 +204,23 @@ describes the staged approach used here.
 ## License
 
 Licensed under the [GNU General Public License v3.0](LICENSE.md).
+
+## Command permissions
+
+Commands register their own RBAC IDs at runtime; no auth SQL is needed. Defaults are set by the `Playerbots.RBAC.*` options in this module's config. Each command can be granted or denied independently using the normal `.rbac account` commands. Overrides are saved in `mod-playerbots.permissions` under `ModuleRBAC.StatePath` (default: `module_rbac` beside worldserver.conf). Keep this directory writable by worldserver, private, and backed up. Use one state directory per worldserver process. `.reload rbac` reloads these files; changing the state directory requires a restart.
+
+- `10300`: `playerbots` (default security 1).
+- `10301`: `playerbots status` (default security 1).
+- `10302`: `playerbots godparty` (default security 3).
+- `10303`: `playerbots god` (default security 3).
+- `10304`: `playerbots add` (default security 1).
+- `10305`: `playerbots remove` (default security 1).
+- `10306`: `playerbots summon` (default security 1).
+- `10307`: `playerbots list` (default security 1).
+- `10308`: `playerbots reload` (default security 1).
+- `10309`: `playerbots create` (default security 1).
+- `10310`: `playerbots wipe` (default security 1).
+- `10311`: `playerbots init` (default security 1).
+- `10312`: `playerbots self` (default security 1).
+
+IDs ending in 90-93 are module default-role bundles. Revoking an account override returns the command to its configured default. Explicit denies override default roles. Console remains controlled by each command's existing console setting. Never reuse IDs for different commands.

@@ -5,6 +5,7 @@
 * Playerbots module - core script hooks and admin commands.
 */
 
+#include "PlayerbotsRBAC.h"
 #include "PlayerbotMgr.h"
 #include "BotPreferredMounts.h"
 #include "BotVendorHubs.h"
@@ -244,23 +245,23 @@ public:
     {
         static std::vector<ChatCommand> playerbotCommandTable =
         {
-            { "status", rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotStatusCommand, "", },
-            { "godparty", rbac::RBAC_PERM_COMMAND_CHEAT_GOD, false, &HandlePlayerbotGodPartyCommand, "Syntax: .playerbots godparty on|off|status", },
-            { "god", rbac::RBAC_PERM_COMMAND_CHEAT_GOD, true, &HandlePlayerbotGodCommand, "Syntax: .playerbots god <name> on|off|status", },
-            { "add",    rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotAddCommand,    "", },
-            { "remove", rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotRemoveCommand, "", },
-            { "summon", rbac::RBAC_PERM_COMMAND_GM, false, &HandlePlayerbotSummonCommand, "", },
-            { "list",   rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotListCommand,   "", },
-            { "reload", rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotReloadCommand, "", },
-            { "create", rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotCreateCommand, "", },
-            { "wipe",   rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotWipeCommand,   "", },
-            { "init",   rbac::RBAC_PERM_COMMAND_GM, true, &HandlePlayerbotInitCommand,   "", },
-            { "self",   rbac::RBAC_PERM_COMMAND_GM, false, &HandlePlayerbotSelfCommand,  "", },
+            { "status", PlayerbotsRBAC::STATUS, true, &HandlePlayerbotStatusCommand, "", },
+            { "godparty", PlayerbotsRBAC::GODPARTY, false, &HandlePlayerbotGodPartyCommand, "Syntax: .playerbots godparty on|off|status", },
+            { "god", PlayerbotsRBAC::GOD, true, &HandlePlayerbotGodCommand, "Syntax: .playerbots god <name> on|off|status", },
+            { "add",    PlayerbotsRBAC::ADD, true, &HandlePlayerbotAddCommand,    "", },
+            { "remove", PlayerbotsRBAC::REMOVE, true, &HandlePlayerbotRemoveCommand, "", },
+            { "summon", PlayerbotsRBAC::SUMMON, false, &HandlePlayerbotSummonCommand, "", },
+            { "list",   PlayerbotsRBAC::LIST, true, &HandlePlayerbotListCommand,   "", },
+            { "reload", PlayerbotsRBAC::RELOAD, true, &HandlePlayerbotReloadCommand, "", },
+            { "create", PlayerbotsRBAC::CREATE, true, &HandlePlayerbotCreateCommand, "", },
+            { "wipe",   PlayerbotsRBAC::WIPE, true, &HandlePlayerbotWipeCommand,   "", },
+            { "init",   PlayerbotsRBAC::INIT, true, &HandlePlayerbotInitCommand,   "", },
+            { "self",   PlayerbotsRBAC::SELF, false, &HandlePlayerbotSelfCommand,  "", },
         };
 
         static std::vector<ChatCommand> commandTable =
         {
-            { "playerbots", rbac::RBAC_PERM_COMMAND_GM, true, NULL, "", playerbotCommandTable },
+            { "playerbots", PlayerbotsRBAC::ROOT, true, NULL, "", playerbotCommandTable },
         };
         return commandTable;
     }

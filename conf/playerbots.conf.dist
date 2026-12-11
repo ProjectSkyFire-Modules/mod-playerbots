@@ -577,3 +577,19 @@ Playerbots.Activity.ActiveRange = 0
 #        Default:     5000
 
 Playerbots.Activity.SlowInterval = 5000
+
+# Module-owned RBAC defaults: 0 player, 1 moderator, 2 GM, 3 administrator,
+# 4 explicit grants only. Account grants/denials use .rbac and local permission files.
+Playerbots.RBAC.Root = 1
+Playerbots.RBAC.Status = 1
+Playerbots.RBAC.Godparty = 3
+Playerbots.RBAC.God = 3
+Playerbots.RBAC.Add = 1
+Playerbots.RBAC.Remove = 1
+Playerbots.RBAC.Summon = 1
+Playerbots.RBAC.List = 1
+Playerbots.RBAC.Reload = 1
+Playerbots.RBAC.Create = 1
+Playerbots.RBAC.Wipe = 1
+Playerbots.RBAC.Init = 1
+Playerbots.RBAC.Self = 1

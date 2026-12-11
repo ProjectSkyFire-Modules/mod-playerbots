@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "PlayerbotsRBAC.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotAI.h"
 #include "engine/BotMovement.h"
@@ -108,6 +109,7 @@ void PlayerbotMgr::LoadConfig()
         SF_LOG_ERROR("modules", "[mod-playerbots] Could not read config file '%s'; using defaults (module disabled).",
             configPath.c_str());
 
+    PlayerbotsRBAC::Register();
     _enabled = sConfigMgr->GetBoolDefault("Playerbots.Enable", false);
     _signGuildCharters = sConfigMgr->GetBoolDefault("Playerbots.Guild.SignCharters", true);
     _acceptGuildInvites = sConfigMgr->GetBoolDefault("Playerbots.Guild.AcceptInvites", true);
