@@ -21,6 +21,7 @@
 #include "ObjectMgr.h"
 #include "Opcodes.h"
 #include "Player.h"
+#include "PathGenerator.h"
 #include "World.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
@@ -138,6 +139,7 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
         if (QueryResult signedBy=CharacterDatabase.PQuery("SELECT player_account FROM petition_sign WHERE petitionguid=%u",low))
             do { accounts.insert(signedBy->Fetch()[0].GetUInt32());++signatures; } while (signedBy->NextRow());
     }
+    _charter.signatures=signatures;
     // Purchase and final turn-in both require physically returning to the registrar.
     if (!petitionGuid || signatures>=required)
     {
@@ -166,14 +168,49 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
         }
         return; // Observe native results on the next tick, after normal DB work.
     }
-    Player* candidate=nullptr;
-    for (uint64 guid:guids)
+    auto canSign=[&](Player* target)
     {
-        Player* target=ObjectAccessor::FindPlayer(guid);
-        if (!target || target==owner || !Available(target) || target->GetGuildId() ||
-            target->GetTeam()!=owner->GetTeam() || accounts.count(target->GetSession()->GetAccountId()) ||
-            !owner->IsWithinDistInMap(target,_settings.recruitRange)) continue;
-        candidate=target;break;
+        return target && target!=owner && Available(target) && !target->GetGuildId() &&
+            target->GetTeam()==owner->GetTeam() && !accounts.count(target->GetSession()->GetAccountId()) &&
+            owner->IsWithinDistInMap(target,_settings.signatureSearchRange);
+    };
+    auto reachable=[&](Player* target)
+    {
+        if (!target) return false;
+        if (owner->IsWithinDistInMap(target,10.0f) && owner->IsWithinLOSInMap(target)) return true;
+        PathGenerator path(owner);path.SetUseStraightPath(true);
+        bool const ok=path.CalculatePath(target->GetPositionX(),target->GetPositionY(),target->GetPositionZ());
+        PathType const type=path.GetPathType();
+        if (!ok || type==PATHFIND_BLANK || (type & (PATHFIND_NOPATH | PATHFIND_SHORTCUT | PATHFIND_SHORT | PATHFIND_NOT_USING_PATH)) || path.GetPath().size()<2) return false;
+        G3D::Vector3 const& end=path.GetPath().back();
+        return owner->GetExactDistSq(end.x,end.y,end.z)>4.0f;
+    };
+    for (auto it=_charter.unreachableUntil.begin();it!=_charter.unreachableUntil.end();)
+        if (it->second<=_clock) it=_charter.unreachableUntil.erase(it);else ++it;
+    Player* candidate=ObjectAccessor::FindPlayer(_charter.signer);
+    bool const eligible=canSign(candidate);
+    bool const hasRoute=eligible && reachable(candidate);
+    if (eligible && !hasRoute) _charter.unreachableUntil[candidate->GetGUID()]=_clock+60000;
+    if (!eligible || !hasRoute || _clock>=_charter.signerUntil)
+    {
+        candidate=nullptr;_charter.signer=0;
+        std::vector<BotSocial::SignatureCandidate> nearby;
+        for (uint64 guid:guids)
+        {
+            Player* target=ObjectAccessor::FindPlayer(guid);
+            if (canSign(target) && !_charter.unreachableUntil.count(guid)) nearby.push_back({guid,owner->GetDistance(target)});
+        }
+        uint64 const chosen=BotSocial::SelectCharterSigner(std::move(nearby),12,[&](uint64 guid)
+        {
+            if (reachable(ObjectAccessor::FindPlayer(guid))) return true;
+            _charter.unreachableUntil[guid]=_clock+60000;return false;
+        });
+        candidate=ObjectAccessor::FindPlayer(chosen);
+        if (candidate)
+        {
+            _charter.signer=candidate->GetGUID();
+            _charter.signerUntil=_clock+600000;
+        }
     }
     if (!candidate && BotSocial::CanOfferHuman(_settings,true,_clock,_nextHumanOffer,0))
         for (uint64 guid:sPlayerbotMgr->GetRealPlayerGuids())

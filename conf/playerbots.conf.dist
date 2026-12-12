@@ -637,6 +637,8 @@ Playerbots.Social.Guilds.MaxMembers = 50
 
 # Search radius for a loaded, friendly guild registrar; journey timeout in seconds.
 Playerbots.Social.Guilds.RegistrarRange = 200
+# Search for signature candidates independently of party recruitment range.
+Playerbots.Social.Guilds.SignatureSearchRange = 2000
 Playerbots.Social.Guilds.CharterTimeout = 3600
 # Human players receive normal dialogs and choose whether to accept or sign.
 # Quiet mode suppresses these unsolicited offers. Cooldowns are seconds and

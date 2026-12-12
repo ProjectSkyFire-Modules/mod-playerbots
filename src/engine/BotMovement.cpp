@@ -14,6 +14,7 @@
 #include "GridNotifiersImpl.h"
 #include "MotionMaster.h"
 #include "MoveSpline.h"
+#include "MoveSplineInit.h"
 #include "Object.h"
 #include "PathGenerator.h"
 #include "Player.h"
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <list>
+#include <memory>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -413,13 +415,29 @@ bool IsCasting(Player* bot)
             return false;
 
         PathGenerator path(bot);
-        bool const ok = path.CalculatePath(x, y, z);
-        PathType const type = path.GetPathType();
+        bool ok = path.CalculatePath(x, y, z);
+        PathType type = path.GetPathType();
+        std::unique_ptr<PathGenerator> corners;
+        PathGenerator* selected = &path;
+        if (ok && (type & (PATHFIND_SHORT | PATHFIND_NOPATH)))
+        {
+            // Long indoor routes exceed the smooth-point limit. The native
+            // fallback is a two-point shortcut; follow navmesh corners instead.
+            // A failed corridor can cache a polygon on another floor.
+            // Retry from fresh start/end polygon searches.
+            corners = std::make_unique<PathGenerator>(bot);
+            corners->SetUseStraightPath(true);
+            ok = corners->CalculatePath(x, y, z);
+            type = corners->GetPathType();
+            selected = corners.get();
+            if (type & (PATHFIND_SHORT | PATHFIND_SHORTCUT))
+                return false;
+        }
         if (!ok || (type & PATHFIND_NOPATH) || (type & PATHFIND_BLANK))
             return false;
 
         // Prefer the navmesh's actual end when the path is incomplete/short.
-        G3D::Vector3 const& end = path.GetActualEndPosition();
+        G3D::Vector3 const& end = selected->GetActualEndPosition();
         float destX = end.x;
         float destY = end.y;
         float destZ = end.z;
@@ -431,7 +449,17 @@ bool IsCasting(Player* bot)
 
         ClaimSelfWalk(bot);
         bot->GetMotionMaster()->Clear();
-        bot->GetMotionMaster()->MovePoint(1, destX, destY, destZ, true);
+        if (corners)
+        {
+            // Keep a point generator owning the validated spline. Regenerating
+            // a smooth path here would hit the same point limit again.
+            bot->GetMotionMaster()->MovePoint(EVENT_CHARGE_PREPATH, destX, destY, destZ, false);
+            Movement::MoveSplineInit init(bot);
+            init.MovebyPath(selected->GetPath());
+            init.Launch();
+        }
+        else
+            bot->GetMotionMaster()->MovePoint(1, destX, destY, destZ, true);
         return true;
     }
 

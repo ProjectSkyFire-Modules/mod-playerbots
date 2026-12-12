@@ -150,7 +150,8 @@ public:
     bool HasQuestsStrategyPublic() const { return _quests; }
     // Grind or auto-quest: allow OOC combat ticks to pull (needed when mobs
     // will not aggro a high-level bot in a starter zone).
-    bool WantsOpenWorldPullsPublic() const { return _grind || _quests; }
+    bool WantsOpenWorldPullsPublic() const;
+    std::string DescribeTravel() const;
     bool IsGroupInCombatPublic() const;
     bool ShouldFollowPublic() const;
     bool NeedsRestPublic() const;

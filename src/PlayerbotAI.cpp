@@ -7,6 +7,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "BotSocialMgr.h"
+#include "BotTravelPolicy.h"
 #include "BotEnchants.h"
 #include "BotGearSets.h"
 #include "BotPreferredMounts.h"
@@ -571,6 +572,12 @@ bool PlayerbotAI::SetTravelDestination(uint32 mapId, float x, float y, float z)
         return false;
 
     _bot->UpdateAllowedPositionZ(x, y, z);
+    if (sBotSocialMgr->IsCharterFounder(_bot->GetGUID()) && !_bot->IsInCombat() && _bot->getAttackers().empty() && !_forcedTargetGuid)
+    {
+        _targets.SetPullTarget(nullptr);
+        _pullPhase = PullPhase::None;
+        _pullStartTime = 0;
+    }
     _travel.mapId = mapId;
     _travel.x = x;
     _travel.y = y;
@@ -607,7 +614,8 @@ bool PlayerbotAI::IsTravelArrived(float tol) const
         return false;
     float const dx = _bot->GetPositionX() - _travel.x;
     float const dy = _bot->GetPositionY() - _travel.y;
-    return (dx * dx + dy * dy) <= (tol * tol);
+    float const dz = _bot->GetPositionZ() - _travel.z;
+    return BotTravel::Arrived(dx, dy, dz, tol);
 }
 
 bool PlayerbotAI::RunTravel()
@@ -1208,6 +1216,40 @@ int PlayerbotAI::GetCombatRolePublic() const
 }
 
 bool PlayerbotAI::IsRangedClassPublic() const { return IsRangedClass(); }
+
+bool PlayerbotAI::WantsOpenWorldPullsPublic() const
+{
+    return (_grind || _quests) && (!sBotSocialMgr->IsCharterFounder(_bot->GetGUID()));
+}
+
+std::string PlayerbotAI::DescribeTravel() const
+{
+    std::ostringstream out;
+    if (!_bot) return "No bot player.";
+    out<<"Bot "<<_bot->GetName()<<": position="<<_bot->GetPositionX()<<","<<_bot->GetPositionY()<<","<<_bot->GetPositionZ()
+        <<"; travel="<<_travel.active<<", goal="<<_travel.x<<","<<_travel.y<<","<<_travel.z
+        <<", failures="<<uint32(_travelFailCount)<<", motion="<<uint32(_bot->GetMotionMaster()->GetCurrentMovementGeneratorType())
+        <<", spline done="<<(!_bot->movespline || _bot->movespline->Finalized())
+        <<"; client="<<_clientControlled<<", stay="<<_stay<<", rest="<<NeedsRestPublic()<<", forced rest="<<IsForceResting()
+        <<", heal="<<NeedsOocHealPublic()<<", engage="<<HasEngageTarget()<<", casting="<<BotMovement::IsCasting(_bot)
+        <<", passive="<<(HasStrategy("passive",BotState::NonCombat) || HasStrategy("passive",BotState::Combat))
+        <<", lfg="<<uint32(sLFGMgr->GetState(_bot->GetGUID()))<<", group invite="<<(_bot->GetGroupInvite()!=nullptr)
+        <<", guild invite="<<_bot->GetGuildIdInvited()<<", random="<<sPlayerbotMgr->IsRandomBot(_bot->GetGUID())
+        <<", teleport="<<_bot->IsBeingTeleported()<<", flight="<<_bot->IsInFlight()<<", transport="<<(_bot->GetTransport()!=nullptr);
+    out<<"; terrain swaps=";
+    for (uint32 swap:_bot->GetTerrainSwaps()) out<<swap<<",";
+    if (_travel.mapId==_bot->GetMapId() && (_travel.active || _travel.x!=0 || _travel.y!=0 || _travel.z!=0))
+    {
+        PathGenerator path(_bot);
+        bool ok=path.CalculatePath(_travel.x,_travel.y,_travel.z);
+        out<<"; smooth path="<<ok<<"/"<<uint32(path.GetPathType())<<"/"<<path.GetPath().size();
+        PathGenerator corners(_bot);
+        corners.SetUseStraightPath(true);
+        ok=corners.CalculatePath(_travel.x,_travel.y,_travel.z);
+        out<<", corner path="<<ok<<"/"<<uint32(corners.GetPathType())<<"/"<<corners.GetPath().size();
+    }
+    return out.str();
+}
 
 bool PlayerbotAI::HasEngageTarget() const
 {

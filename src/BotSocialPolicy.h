@@ -49,6 +49,7 @@ namespace BotSocial
         std::uint32_t levelRange = 5, raidMinLevel = 90;
         std::uint32_t humanCooldown = 1800000, humanInterval = 60000, charterTimeout = 3600000;
         float registrarRange = 200.0f;
+        float signatureSearchRange = 2000.0f;
         float chatRange = 25.0f, recruitRange = 100.0f;
 
         bool CanSpeak(Channel channel) const
@@ -115,6 +116,20 @@ namespace BotSocial
             result.push_back(candidate.guid); --needed[role];
         }
         return needed[0] || needed[1] || needed[2] ? std::vector<std::uint64_t>{} : result;
+    }
+
+    struct SignatureCandidate { std::uint64_t guid; float distance; };
+    template<class Reachable>
+    std::uint64_t SelectCharterSigner(std::vector<SignatureCandidate> candidates,std::size_t budget,Reachable reachable)
+    {
+        std::sort(candidates.begin(),candidates.end(),[](SignatureCandidate const& a,SignatureCandidate const& b)
+        { return a.distance!=b.distance ? a.distance<b.distance : a.guid<b.guid; });
+        for (auto const& candidate:candidates)
+        {
+            if (!budget--) break;
+            if (reachable(candidate.guid)) return candidate.guid;
+        }
+        return 0;
     }
 
     struct Dialogue { std::array<std::string,3> lines; };

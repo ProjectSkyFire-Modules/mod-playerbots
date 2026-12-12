@@ -339,3 +339,7 @@ party invitation; bots use their existing invitation and group behavior.
 Automatic bot-party formation has its own independent switch. Recruitment
 announcements describe availability and do not create or queue a dungeon.
 `.playerbots status` includes effective General/LFG switches and line counters.
+
+Charter founders search for eligible signature candidates within `Playerbots.Social.Guilds.SignatureSearchRange` (default 2000 yards) and keep one target while travelling, then return to the registrar for native turn-in. The existing party recruitment range is independent. Status reports the per-faction guild cap and the current charter stage/signature count. Long travel routes use navmesh corners when smoothing exceeds its point budget; arrival includes height so a roof cannot count as an indoor destination.
+
+Signature selection considers nearby pool bots in distance order and checks at most 12 routes per selection. Unreachable candidates are skipped for one minute; an active pursuit is checked again as the founder travels. This avoids following a bot across an impassable cliff merely because its map coordinates are close.

@@ -1,4 +1,5 @@
 #include "../src/BotSocialPolicy.h"
+#include "../src/BotTravelPolicy.h"
 #include <cstdlib>
 #include <iostream>
 #include <set>
@@ -19,6 +20,16 @@ namespace
 int main()
 {
     using namespace BotSocial;
+    Check(!BotTravel::Arrived(0,0,140,3),"Travel arrived on the roof above an indoor destination");
+    Check(BotTravel::Arrived(1,1,1,3),"Travel rejected a nearby destination");
+    Check(!BotTravel::Arrived(2,2,2,3),"Travel ignored vertical distance at the arrival boundary");
+    std::vector<SignatureCandidate> signers{{9,20},{1,5},{2,10}};
+    unsigned routeChecks=0;
+    auto reachable=[&](std::uint64_t id) { ++routeChecks;return id==2; };
+    Check(SelectCharterSigner(signers,12,reachable)==2 && routeChecks==2,"Charter did not choose the nearest reachable signer");
+    routeChecks=0;
+    Check(SelectCharterSigner(signers,1,reachable)==0 && routeChecks==1,"Charter exceeded its route-search budget");
+    Check(SelectCharterSigner(std::vector<SignatureCandidate>{},12,reachable)==0,"Empty charter candidate list selected a signer");
     Settings settings;
     for (auto channel:{Channel::Say,Channel::Party,Channel::Guild,Channel::Raid,Channel::General,Channel::LookingForGroup})
         Check(!settings.CanSpeak(channel),"Disabled social feature spoke");

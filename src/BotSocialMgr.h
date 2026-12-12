@@ -35,7 +35,16 @@ private:
         unsigned turn=0;
     };
     struct SocialGroup { uint32 id=0; uint64 leader=0, expires=0; bool raid=false; uint64 runtimeGuid=0; };
-    struct Charter { uint64 owner=0, expires=0, nextAction=0; uint32 registrar=0; uint64 petition=0; bool submitted=false; };
+    struct Charter
+    {
+        uint64 owner=0, expires=0, nextAction=0;
+        uint32 registrar=0;
+        uint64 petition=0;
+        bool submitted=false;
+        uint64 signer=0, signerUntil=0;
+        uint32 signatures=0;
+        std::unordered_map<uint64,uint64> unreachableUntil;
+    };
     bool Eligible(Player* player) const;
     bool Available(Player* player) const;
     BotSocial::Candidate Snapshot(Player* player) const;

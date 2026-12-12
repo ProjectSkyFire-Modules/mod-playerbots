@@ -79,6 +79,7 @@ void BotSocialMgr::LoadConfig()
     _settings.humanInterval=Bounded("Playerbots.Social.Guilds.HumanInterval",60,30,3600)*1000;
     _settings.charterTimeout=Bounded("Playerbots.Social.Guilds.CharterTimeout",3600,300,86400)*1000;
     _settings.registrarRange=float(Bounded("Playerbots.Social.Guilds.RegistrarRange",200,10,500));
+    _settings.signatureSearchRange=float(Bounded("Playerbots.Social.Guilds.SignatureSearchRange",2000,100,5000));
     if (!_settings.enabled || !_settings.formGuilds)
         if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(_charter.owner)) ai->ClearTravelDestination();
     _settings.conversationInterval=Bounded("Playerbots.Social.Chat.Interval",90,15,3600)*1000;
@@ -510,7 +511,7 @@ void BotSocialMgr::Update(uint32 diff)
         StartConversation(audible);
     }
     else StartConversation(window);
-    AdvanceCharter(window);
+    AdvanceCharter(all);
     RecruitHumans();
     if (_clock>=_nextFormation) { _nextFormation=_clock+_settings.formationInterval;FormGroup(window); }
     if (_clock>=_nextGuild) { _nextGuild=_clock+_settings.guildInterval;MaintainGuilds(window); }
@@ -525,5 +526,10 @@ std::string BotSocialMgr::Status() const
         <<"; conversations="<<_conversations<<", lines="<<_lines<<", active groups="<<_groups.size()
         <<", general/LFG lines="<<_generalLines<<"/"<<_lfgLines
         <<", formed parties/raids/guilds="<<_partiesFormed<<"/"<<_raidsFormed<<"/"<<_guildsFormed;
+    text<<"; guild cap/faction="<<_settings.maxGuildsPerFaction;
+    if (_charter.owner)
+        text<<", charter founder="<<GUID_LOPART(_charter.owner)
+            <<", stage="<<(_charter.submitted ? "turn-in" : (_charter.petition ? "signatures" : "purchase"))
+            <<", signatures="<<_charter.signatures;
     return text.str();
 }

@@ -351,8 +351,21 @@ public:
         return true;
     }
 
-    static bool HandlePlayerbotStatusCommand(ChatHandler* handler, char const* /*args*/)
+    static bool HandlePlayerbotStatusCommand(ChatHandler* handler, char const* args)
     {
+        if (args && *args)
+        {
+            std::string name=args;
+            if (!normalizePlayerName(name)) return false;
+            Player* bot=ObjectAccessor::FindPlayerByName(name);
+            PlayerbotAI* ai=bot ? sPlayerbotMgr->GetBotAI(bot) : nullptr;
+            if (!ai || !bot->GetSession()->IsBot())
+            {
+                handler->SendSysMessage("That socket bot is not online.");
+                handler->SetSentErrorMessage(true);return false;
+            }
+            handler->SendSysMessage(ai->DescribeTravel().c_str());return true;
+        }
         handler->PSendSysMessage("Playerbots module: %s.",
             sPlayerbotMgr->IsEnabled() ? "enabled" : "disabled");
         handler->PSendSysMessage("Random bots: %s (%u/%u, %u candidate(s), %u login pending).",
