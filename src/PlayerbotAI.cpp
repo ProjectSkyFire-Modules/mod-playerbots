@@ -3,6 +3,7 @@
 * See LICENSE.md file for Copyright information
 */
 
+#include "BotLootSelection.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "BotEnchants.h"
@@ -212,18 +213,7 @@ namespace
     // roll-blocked threshold items — those are opened once to start rolls.
     bool HasStorableFreeLoot(Player* looter, Loot* loot)
     {
-        if (!looter || !loot || loot->isLooted())
-            return false;
-        if (loot->gold)
-            return true;
-        for (LootItem const& item : loot->items)
-        {
-            if (item.is_looted || item.is_blocked)
-                continue;
-            if (CanFitLootItem(looter, item.itemid, item.count))
-                return true;
-        }
-        return false;
+        return PlayerbotLoot::HasStorableLoot(looter, loot, CanFitLootItem);
     }
 
     bool HasPendingLootRolls(Loot* loot)
@@ -4761,7 +4751,8 @@ bool PlayerbotAI::HandleLoot()
         for (uint32 slot = 0; slot < maxSlot; ++slot)
         {
             LootItem* item = loot->LootItemInSlot(slot, _bot);
-            if (!item || item->is_blocked)
+            if (!PlayerbotLoot::IsTakeableSlot(item, slot >= loot->items.size()) ||
+                (item->needs_quest && !item->AllowedForPlayer(_bot)))
                 continue;
             sawFreeItem = true;
             if (!CanFitLootItem(_bot, item->itemid, item->count))
