@@ -6,6 +6,7 @@
 #include "BotLootSelection.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
+#include "BotSocialMgr.h"
 #include "BotEnchants.h"
 #include "BotGearSets.h"
 #include "BotPreferredMounts.h"
@@ -555,7 +556,11 @@ bool PlayerbotAI::RunHeal()
 void PlayerbotAI::RunFollow() { HandleFollow(); }
 void PlayerbotAI::RunStay() { HandleStay(); }
 bool PlayerbotAI::RunLoot() { return HandleLoot(); }
-void PlayerbotAI::RunWander() { HandleWander(); }
+void PlayerbotAI::RunWander()
+{
+    if (!_bot || sBotSocialMgr->IsCharterFounder(_bot->GetGUID())) return;
+    HandleWander();
+}
 void PlayerbotAI::RunVendor() { HandleVendor(); }
 
 bool PlayerbotAI::SetTravelDestination(uint32 mapId, float x, float y, float z)
@@ -1551,6 +1556,23 @@ void PlayerbotAI::HandlePendingInvites()
     SyncPartyStrategies();
 }
 
+void PlayerbotAI::ConfigureSocialLeadership(bool active, bool raid)
+{
+    if (!_bot || _clientControlled || (_socialGroupLeader==active && (!active || _socialRaid==raid)))
+        return;
+    _socialGroupLeader=active;
+    _socialRaid=raid;
+    if (active)
+    {
+        _wasGrouped=true;
+        _strategies.ChangeStrategy(raid ? "+grind,-quests,-follow,-stay" : "+quests,+grind,-follow,-stay",BotState::NonCombat);
+        _strategies.Add("grind",BotState::Combat);
+    }
+    else if (_bot->GetGroup())
+        _strategies.ApplyFollowPack();
+    SyncFlagsFromStrategies();
+}
+
 void PlayerbotAI::SyncPartyStrategies()
 {
     if (!_bot || _clientControlled)
@@ -1563,6 +1585,13 @@ void PlayerbotAI::SyncPartyStrategies()
 
     if (inGroup)
     {
+        if (sBotSocialMgr->IsAutonomousLeader(_bot->GetGUID()))
+        {
+            _socialGroupLeader=false;
+            ConfigureSocialLeadership(true,_bot->GetGroup()->isRaidGroup());
+            return;
+        }
+        _socialGroupLeader=false;
         // Party master: stop open-world questing and follow the leader.
         _strategies.ApplyFollowPack();
         SyncFlagsFromStrategies();
@@ -1577,6 +1606,7 @@ void PlayerbotAI::SyncPartyStrategies()
         return;
     }
 
+    _socialGroupLeader=false;
     // Random pool bots return to solo auto-quest + grind when the party dissolves.
     if (sPlayerbotMgr->IsRandomBot(_bot->GetGUID()))
     {
@@ -6575,6 +6605,8 @@ bool PlayerbotAI::TravelToQuestObjective()
 
 bool PlayerbotAI::HandleAutoQuesting()
 {
+    // Finish an active charter task before choosing another quest destination.
+    if (!_clientControlled && _bot && sBotSocialMgr->IsCharterFounder(_bot->GetGUID())) return false;
     if (!_bot || _clientControlled)
     {
         _forceQuest = false;

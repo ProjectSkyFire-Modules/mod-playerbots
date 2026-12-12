@@ -10,6 +10,30 @@
 
 namespace BotGuildPackets
 {
+    // 5.4.8 CMSG_PETITION_BUY, CMSG_OFFER_PETITION and CMSG_TURN_IN_PETITION.
+    inline void WriteBuy(ByteBuffer& data,uint64 registrar,std::string const& name)
+    {
+        ObjectGuid guid(registrar);
+        data.WriteGuidMask(guid,5,2,3);data.WriteBits(name.size(),7);
+        data.WriteGuidMask(guid,4,1,7,0,6);data.FlushBits();
+        data.WriteString(name);data.WriteGuidBytes(guid,1,7,4,6,0,5,2,3);
+    }
+    inline void WriteOffer(ByteBuffer& data,uint64 petition,uint64 target)
+    {
+        ObjectGuid p(petition),t(target);data<<uint32(0);
+        data.WriteGuidMask(t,4,1);data.WriteGuidMask(p,2);data.WriteGuidMask(t,6);
+        data.WriteGuidMask(p,1);data.WriteGuidMask(t,2);data.WriteGuidMask(p,4);
+        data.WriteGuidMask(t,3,7);data.WriteGuidMask(p,0,6);data.WriteGuidMask(t,5,0);
+        data.WriteGuidMask(p,3,5,7);data.FlushBits();
+        data.WriteGuidBytes(t,7);data.WriteGuidBytes(p,1,4,2);data.WriteGuidBytes(t,6);
+        data.WriteGuidBytes(p,3,0,5);data.WriteGuidBytes(t,0,2,5,3,4);
+        data.WriteGuidBytes(p,7);data.WriteGuidBytes(t,1);data.WriteGuidBytes(p,6);
+    }
+    inline void WriteTurnIn(ByteBuffer& data,uint64 petition)
+    {
+        ObjectGuid guid(petition);data.WriteGuidMask(guid,1,2,3,0,5,7,4,6);data.FlushBits();
+        data.WriteGuidBytes(guid,2,1,4,6,0,7,5,3);
+    }
     struct Offer
     {
         uint64 petition = 0;

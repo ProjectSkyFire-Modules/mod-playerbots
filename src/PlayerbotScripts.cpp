@@ -7,6 +7,7 @@
 
 #include "PlayerbotsRBAC.h"
 #include "PlayerbotMgr.h"
+#include "BotSocialMgr.h"
 #include "BotPreferredMounts.h"
 #include "BotVendorHubs.h"
 #include "Chat.h"
@@ -362,6 +363,7 @@ public:
             sPlayerbotMgr->GetLoginsPerTick(), sPlayerbotMgr->GetMaxPendingLogins(),
             sPlayerbotMgr->GetInitPerTick());
         handler->PSendSysMessage("Active bots: %u.", sPlayerbotMgr->GetActiveBotCount());
+        handler->PSendSysMessage("Social: %s",sBotSocialMgr->Status().c_str());
         uint32 full = 0;
         uint32 slow = 0;
         uint32 dormant = 0;

@@ -224,3 +224,118 @@ Commands register their own RBAC IDs at runtime; no auth SQL is needed. Defaults
 - `10312`: `playerbots self` (default security 1).
 
 IDs ending in 90-93 are module default-role bundles. Revoking an account override returns the command to its configured default. Explicit denies override default roles. Console remains controlled by each command's existing console setting. Never reuse IDs for different commands.
+
+
+### Configurable social behavior
+
+Set `Playerbots.Social.Enable = 1` in `playerbots.conf` and run
+`.playerbots reload`. The feature uses server-side rules and curated dialogue;
+it requires no external service. It starts disabled in the distributed config.
+
+For quiet play, set `Playerbots.Social.Chat.Quiet = 1` and reload. Queued
+conversation replies are cancelled during reload. `Chat.Enable` and the
+`Chat.Say`, `Chat.Party`, `Chat.Guild`, and `Chat.Raid` switches provide further
+control. Conversation, reply, global line, zone, and per-bot cooldowns are
+configurable. By default, a conversation starts only when a human can hear its
+channel. Bots check their location, combat state, channel membership, and
+listener availability again before each line.
+
+Bot GUIDs provide stable personalities across restarts. Short three-line
+exchanges draw on rest needs, quest activity, observed level gains, guilds,
+recruitment, and travel. Familiar-partner preference and recent conversation
+history are remembered for the current server session. This is rule-based
+behavior, with 24 exchanges and four personality styles.
+
+The following actions have independent switches, all initially disabled:
+
+* `Playerbots.Social.Parties.Enable`: assemble a nearby party with one tank,
+  one healer, and three damage dealers. The leader continues questing and
+  grinding while companions use the existing group combat/follow behavior.
+* `Playerbots.Social.Guilds.Enable`: send an available pool bot to a nearby loaded
+  guild registrar, buy a charter with its own money, collect the configured
+  number of valid signatures, and return to the registrar for native turn-in.
+  Charter offers go through the existing packet observer and native signature
+  handler, including faction and one-signature-per-account checks. Finished
+  guilds recruit through normal guild invitations. Membership persists
+  through the core's normal guild system. Formation intervals, guild caps,
+  and member caps are configurable.
+* `Playerbots.Social.Raids.Enable`: assemble ten nearby, level-eligible guild
+  members with two tanks, two healers, and six damage dealers. This first
+  version provides raid assembly and existing group combat. Boss-specific
+  tactics, raid travel plans, and automatic dungeon/raid completion are future
+  work. Raid leaders grind rather than attempting normal quest progression.
+
+Autonomous recruitment uses dedicated random-pool bots. A candidate must be
+available, out of combat, nearby, and in the same faction, map, instance, zone,
+and configured level band. Player invitations and LFG queues take precedence.
+New groups must have a complete roster. One creation attempt per interval,
+a global group cap, and a group lifetime bound population churn. At expiry,
+a bot-only social group disbands and its members resume solo behavior.
+A group that gains a human or player-owned character is released intact to
+normal group control.
+
+`sql/characters/playerbots_social.sql` documents the module's ownership tables.
+The module creates them lazily when needed, in the character database. Native
+guild and group tables retain membership; module ownership records let the
+manager resume or clean up its own work after restart. Existing guilds are
+never adopted by matching names. All shared social mutations run on the world
+thread after the map-update barrier. Candidate selection uses a rotating window
+of at most 256 bots, and one conversation is active server-wide.
+
+`.playerbots status` reports effective switches and social counters using its
+existing module-owned permission. `.playerbots reload` uses its existing
+reload permission. No authentication database permission rows are required.
+
+Validation: compile and run `tests/BotSocialPolicyTests.cpp` as a standalone
+C++17 executable. In game, start with chat only, check quiet mode during an
+exchange, then enable parties, guilds, and raids individually. Check complete
+role composition, restart persistence, group expiry, player-invitation
+priority, and transfer of group control when a human joins.
+
+
+#### Charter journeys and human recruitment
+
+Guild formation uses native charter purchase, offer, signature, and turn-in
+handlers. Founders must have the charter fee and inventory space. The module
+requires physical registrar interaction for both purchase and turn-in; it
+paths to nearby signers to present the charter. Native petition and inventory
+records retain the charter and its signatures. A module-owned journey record
+stores the registrar and timeout across restarts. Interrupted journeys retain
+their normal charter item; the module does not fabricate signatures or funds.
+The existing `Playerbots.Guild.SignCharters` setting controls bot signing.
+
+`Playerbots.Social.Guilds.RecruitHumans = 1` permits owned guild leaders to send
+normal guild invitations to nearby, eligible human players. They remain free
+to accept or decline, and the native invitation settings and ignore checks
+apply. `AskHumanSignatures = 1` separately permits normal charter signature
+requests when no bot signer is available. Both start disabled.
+
+`HumanCooldown` (default 1,800 seconds per human account) and `HumanInterval`
+(default 60 seconds server-wide) limit all unsolicited human offers together.
+These cooldowns last for the current server session. Quiet mode suppresses
+human offers as well as ambient conversations. Test invitation decline,
+auto-decline, ignore, signing from another account, and quiet-mode reload
+before enabling recruitment broadly.
+
+
+#### Local and LookingForGroup channels
+
+`Playerbots.Social.Chat.General` and `Playerbots.Social.Chat.LFG` independently
+control native General and LookingForGroup channel speech. Quiet mode covers
+both. Native channel names come from the server's channel and area data.
+Channel membership, local-zone/city restrictions, minimum speaking level,
+bans, mutes, and recipient ignore settings remain in force. A small core
+channel accessor exposes membership and speaking state for module checks.
+
+General conversations use a shared `GeneralCooldown` (180 seconds by default).
+LFG uses `LFGCooldown` (300 seconds). These complement the existing global,
+zone and per-bot cooldowns. With audience checking enabled, a human must be
+joined to the matching channel. The module checks membership without changing
+human channel subscriptions.
+
+LFG exchanges name the bots' actual levels and combat roles. Only available,
+ungrouped, compatible-level pool bots participate. Players can send a normal
+party invitation; bots use their existing invitation and group behavior.
+Automatic bot-party formation has its own independent switch. Recruitment
+announcements describe availability and do not create or queue a dungeon.
+`.playerbots status` includes effective General/LFG switches and line counters.

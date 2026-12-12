@@ -98,6 +98,8 @@ public:
 
     // Re-apply role-default strategies (after init/spec change).
     void ResetStrategiesToRoleDefaults();
+    // Called only by the social manager at the world-thread map-update barrier.
+    void ConfigureSocialLeadership(bool active, bool raid);
     // Re-check which gear set to wear on the next tick (after a re-gear).
     void ResetGearSet() { _gearSetPvp = -1; }
     // The master accepted / turned in a quest: the bot does the same when it
@@ -466,6 +468,8 @@ private:
 
     bool _lfgRoleResponded;
     bool _lfgProposalResponded;
+    bool _socialGroupLeader = false;
+    bool _socialRaid = false;
     bool _wasGrouped;    // detect invite/leave for strategy packs
 };
 

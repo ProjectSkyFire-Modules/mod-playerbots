@@ -6,6 +6,7 @@
 #include "PlayerbotsRBAC.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotAI.h"
+#include "BotSocialMgr.h"
 #include "engine/BotMovement.h"
 #include "rotations/BotRotation.h"
 #include "AccountMgr.h"
@@ -110,6 +111,7 @@ void PlayerbotMgr::LoadConfig()
             configPath.c_str());
 
     PlayerbotsRBAC::Register();
+    sBotSocialMgr->LoadConfig();
     _enabled = sConfigMgr->GetBoolDefault("Playerbots.Enable", false);
     _signGuildCharters = sConfigMgr->GetBoolDefault("Playerbots.Guild.SignCharters", true);
     _acceptGuildInvites = sConfigMgr->GetBoolDefault("Playerbots.Guild.AcceptInvites", true);
@@ -328,8 +330,10 @@ void PlayerbotMgr::ObserveGuildPacket(uint64 bot, uint64 generation, WorldPacket
 
 bool PlayerbotMgr::CanRecruitBot(Player* requester, Player* bot) const
 {
-    if (!requester || !requester->IsInWorld() || !requester->GetSession() || requester->GetSession()->IsBot())
+    if (!requester || !requester->IsInWorld() || !requester->GetSession())
         return false;
+    if (requester->GetSession()->IsBot())
+        return sBotSocialMgr->CanRecruitPoolBot(requester,bot);
     // Public pool bots can join anyone eligible. Human-owned alts may only be
     // recruited by their owner or a GM; self-bots never install this observer.
     return requester->GetSession()->GetAccountId() == bot->GetSession()->GetAccountId() ||
@@ -448,6 +452,8 @@ void PlayerbotMgr::Update(uint32 diff)
 
     // AC-style: when a real player solo-queues LFG, fill with level-matched bots.
     UpdateLfgAutoJoin(diff);
+
+    sBotSocialMgr->Update(diff);
 
     // Runs after map updates, so the flags apply on the next tick. Also runs
     // when the random pool is off — manually added bots need the same gate.
@@ -572,7 +578,7 @@ void PlayerbotMgr::UpdateBotActivity()
             bool const porting = bot->IsBeingTeleported() || bot->HasDelayedTeleport();
             if (!porting && !initializing.count(bot->GetGUID()))
             {
-                if (BotGroupedWithRealPlayer(bot))
+                if (BotGroupedWithRealPlayer(bot) || sBotSocialMgr->NeedsFullActivity(bot))
                     next = WorldSession::BotActivity::Full;
                 else
                 {

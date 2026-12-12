@@ -84,6 +84,28 @@ int main()
                 sign.ReadGuidBytes(guid, 6, 1, 7, 2, 5, 3, 0, 4);
                 assert(uint64(guid) == charter && sign.rpos() == sign.size());
             }
+    // Decode the client requests exactly as the native petition handlers do.
+    for (uint64 raw : {uint64(0xf130000001000001),uint64(0xf130123456789abc)})
+    {
+        ByteBuffer buy;BotGuildPackets::WriteBuy(buy,raw,"Silver Compass");ObjectGuid registrar;
+        buy.ReadGuidMask(registrar,5,2,3);uint32 length=buy.ReadBits(7);
+        buy.ReadGuidMask(registrar,4,1,7,0,6);std::string name=buy.ReadString(length);
+        buy.ReadGuidBytes(registrar,1,7,4,6,0,5,2,3);
+        assert(uint64(registrar)==raw && name=="Silver Compass" && buy.rpos()==buy.size());
+        ByteBuffer turnIn;BotGuildPackets::WriteTurnIn(turnIn,raw);ObjectGuid charter;
+        turnIn.ReadGuidMask(charter,1,2,3,0,5,7,4,6);turnIn.ReadGuidBytes(charter,2,1,4,6,0,7,5,3);
+        assert(uint64(charter)==raw && turnIn.rpos()==turnIn.size());
+        ByteBuffer offerPacket;BotGuildPackets::WriteOffer(offerPacket,raw,42);ObjectGuid p,t;
+        assert(offerPacket.read<uint32>()==0);
+        offerPacket.ReadGuidMask(t,4,1);offerPacket.ReadGuidMask(p,2);offerPacket.ReadGuidMask(t,6);
+        offerPacket.ReadGuidMask(p,1);offerPacket.ReadGuidMask(t,2);offerPacket.ReadGuidMask(p,4);
+        offerPacket.ReadGuidMask(t,3,7);offerPacket.ReadGuidMask(p,0,6);offerPacket.ReadGuidMask(t,5,0);
+        offerPacket.ReadGuidMask(p,3,5,7);
+        offerPacket.ReadGuidBytes(t,7);offerPacket.ReadGuidBytes(p,1,4,2);offerPacket.ReadGuidBytes(t,6);
+        offerPacket.ReadGuidBytes(p,3,0,5);offerPacket.ReadGuidBytes(t,0,2,5,3,4);
+        offerPacket.ReadGuidBytes(p,7);offerPacket.ReadGuidBytes(t,1);offerPacket.ReadGuidBytes(p,6);
+        assert(uint64(p)==raw && uint64(t)==42 && offerPacket.rpos()==offerPacket.size());
+    }
     assert(!BotGuildPackets::ReadOffer(OfferPacket(1, 2, std::vector<uint64>(256, 3)), 42, offer));
     assert(!BotGuildPackets::ReadOffer(OfferPacket(0, 2, {}), 42, offer));
     assert(!BotGuildPackets::ReadOffer(OfferPacket(1, 0, {}), 42, offer));

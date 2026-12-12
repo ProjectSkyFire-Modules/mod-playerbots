@@ -593,3 +593,63 @@ Playerbots.RBAC.Create = 1
 Playerbots.RBAC.Wipe = 1
 Playerbots.RBAC.Init = 1
 Playerbots.RBAC.Self = 1
+
+
+# Server-only social behavior. Reload with .playerbots reload.
+# Enable the master switch first, then choose each behavior independently.
+Playerbots.Social.Enable = 0
+Playerbots.Social.Chat.Enable = 1
+# Quiet mutes all ambient conversations and cancels queued replies on reload.
+# Guild creation and group formation retain their separate settings.
+Playerbots.Social.Chat.Quiet = 0
+Playerbots.Social.Chat.Say = 1
+Playerbots.Social.Chat.Party = 1
+Playerbots.Social.Chat.Guild = 1
+Playerbots.Social.Chat.Raid = 1
+# Speak when a real player can hear the selected channel.
+Playerbots.Social.Chat.RequireAudience = 1
+# All intervals below are seconds. Chat.Range is yards, clamped to 5-40.
+Playerbots.Social.Chat.Interval = 90
+Playerbots.Social.Chat.ReplyDelay = 5
+Playerbots.Social.Chat.LineInterval = 3
+Playerbots.Social.Chat.BotCooldown = 300
+Playerbots.Social.Chat.ZoneCooldown = 90
+Playerbots.Social.Chat.Range = 25
+# Complete 5-player parties: 1 tank, 1 healer, 3 damage dealers.
+Playerbots.Social.Parties.Enable = 0
+# Complete 10-player guild raids: 2 tanks, 2 healers, 6 damage dealers.
+# This assembles a raid roster; encounter-specific raid automation is separate.
+Playerbots.Social.Raids.Enable = 0
+Playerbots.Social.Raids.MinLevel = 90
+# One formation attempt per interval. Group lifetime returns bots to solo play.
+Playerbots.Social.Groups.Interval = 60
+Playerbots.Social.Groups.Lifetime = 1800
+Playerbots.Social.Groups.MaxGroups = 10
+Playerbots.Social.Groups.LevelRange = 5
+Playerbots.Social.Groups.Range = 100
+# Buy a charter at a registrar, collect normal signatures, and return it.
+# The founder uses its existing money. Native signature and account rules apply.
+# Existing membership and pending invitations are respected.
+Playerbots.Social.Guilds.Enable = 0
+Playerbots.Social.Guilds.Interval = 300
+Playerbots.Social.Guilds.MaxPerFaction = 3
+Playerbots.Social.Guilds.MaxMembers = 50
+
+# Search radius for a loaded, friendly guild registrar; journey timeout in seconds.
+Playerbots.Social.Guilds.RegistrarRange = 200
+Playerbots.Social.Guilds.CharterTimeout = 3600
+# Human players receive normal dialogs and choose whether to accept or sign.
+# Quiet mode suppresses these unsolicited offers. Cooldowns are seconds and
+# apply per human account for the current server session, plus a global interval.
+Playerbots.Social.Guilds.RecruitHumans = 0
+Playerbots.Social.Guilds.AskHumanSignatures = 0
+Playerbots.Social.Guilds.HumanCooldown = 1800
+Playerbots.Social.Guilds.HumanInterval = 60
+
+# Native local General and faction LookingForGroup channel conversations.
+# Native membership, zone restrictions, minimum level, bans and mutes apply.
+Playerbots.Social.Chat.General = 1
+Playerbots.Social.Chat.LFG = 1
+# Per-channel intervals in seconds, shared by the complete bot population.
+Playerbots.Social.Chat.GeneralCooldown = 180
+Playerbots.Social.Chat.LFGCooldown = 300
