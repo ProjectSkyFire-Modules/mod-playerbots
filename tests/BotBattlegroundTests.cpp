@@ -1,5 +1,6 @@
 /* This file is part of Project SkyFire. See LICENSE.md. */
 #include "BotBattlegroundPackets.h"
+#include "BotBattlegroundQueueDelay.h"
 #include "BattlegroundBotPolicy.h"
 #include "BotBattlegroundTactics.h"
 #include "BotAlteracValleyTactics.h"
@@ -14,6 +15,39 @@ ByteBufferSourceException::ByteBufferSourceException(size_t,size_t,size_t) {}
 namespace Skyfire { void Assert(char const*,int,char const*,char const*) { std::abort(); } }
 int main()
 {
+    {
+        BotBattlegroundQueueDelay delay;
+        BotBattlegroundQueueDelay::Key wsg{2,8},av{1,8},otherBracket{2,7};
+        auto observe=[&](unsigned now,unsigned joined){delay.BeginScan();delay.Observe(wsg,joined,now);delay.EndScan();};
+        observe(101000,100000); // Use the native join, not the first manager tick.
+        assert(delay.Remaining(wsg,279999,180000)==1);
+        assert(delay.Remaining(wsg,280000,180000)==0);
+        // A later human, even after the first leaves, retains the continuous window.
+        observe(200000,180000);assert(delay.Remaining(wsg,280000,180000)==0);
+        assert(delay.Remaining(wsg,200000,0)==0);
+        // Independent battlegrounds and brackets get independent starts.
+        delay.BeginScan();delay.Observe(wsg,180000,210000);delay.Observe(av,210000,210000);
+        delay.Observe(otherBracket,205000,210000);delay.EndScan();
+        assert(delay.Remaining(av,280000,180000)==110000);
+        assert(delay.Remaining(otherBracket,280000,180000)==105000);
+        assert(delay.Remaining(wsg,280000,180000)==0);
+        // The next real queue gets a fresh delay after the last human leaves.
+        delay.BeginScan();delay.EndScan();observe(300000,300000);
+        assert(delay.Remaining(wsg,300000,180000)==180000);
+        // Enumeration order cannot make a later human the first join.
+        delay.BeginScan();delay.Observe(wsg,350000,360000);delay.Observe(wsg,290000,360000);delay.EndScan();
+        assert(delay.Remaining(wsg,470000,180000)==0);
+        // Native millisecond clock wrap must neither bypass nor extend the delay.
+        delay.BeginScan();delay.EndScan();unsigned const joined=0xfffffff0u;
+        observe(joined+1000u,joined);
+        assert(delay.Remaining(wsg,joined+179999u,180000)==1);
+        assert(delay.Remaining(wsg,joined+180000u,180000)==0);
+        // At expiry, additional humans reduce the existing native team deficits.
+        assert(BattlegroundBotPolicy::Missing(15,4,true)==11);
+        assert(BattlegroundBotPolicy::Missing(15,3,true)==12);
+        assert(BattlegroundBotPolicy::Missing(15,15,true)==0);
+    }
+
     {
         namespace SA=BotStrandTactics;
         for(unsigned flags=0;flags<64;++flags)

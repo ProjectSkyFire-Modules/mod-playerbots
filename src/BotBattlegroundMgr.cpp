@@ -27,6 +27,7 @@
 #include "WorldPacket.h"
 #include "World.h"
 #include "WorldSession.h"
+#include "Timer.h"
 #include <algorithm>
 #include <map>
 #include <sstream>
@@ -93,6 +94,7 @@ void BotBattlegroundMgr::LoadConfig()
     _createMissing=sConfigMgr->GetBoolDefault("Playerbots.Battlegrounds.CreateMissingBots",false);
     _interval=uint32(std::max(1000,sConfigMgr->GetIntDefault("Playerbots.Battlegrounds.CheckInterval",1000)));
     _maximum=uint32(std::max(0,std::min(160,sConfigMgr->GetIntDefault("Playerbots.Battlegrounds.MaxBots",160))));
+    _humanQueueDelay=uint32(std::max(0,std::min(86400,sConfigMgr->GetIntDefault("Playerbots.Battlegrounds.HumanQueueDelay",180))))*1000;
     _timer=_interval;
 }
 bool BotBattlegroundMgr::Owns(uint64 guid) const { return _queued.count(guid)||_matches.count(guid); }
@@ -116,7 +118,9 @@ std::string BotBattlegroundMgr::Status() const
 {
     std::ostringstream out;out<<"enabled="<<_enabled<<", requires human=1, full teams=1, normal factions=1, create missing="<<_createMissing
         <<", human queues="<<_humanQueues<<", queued bots="<<_queued.size()<<", in matches="<<_matches.size()
-        <<", reserve logins="<<_reserves.size()<<", joins/entries/withdrawals="<<_joins<<'/'<<_entries<<'/'<<_withdrawals;
+        <<", reserve logins="<<_reserves.size()<<", joins/entries/withdrawals="<<_joins<<'/'<<_entries<<'/'<<_withdrawals
+        <<", human queue delay="<<_humanQueueDelay/1000<<"s, delayed queues="<<_delayedQueues
+        <<", next fill in="<<(_nextFillDelay+999)/1000<<"s";
     std::unordered_set<uint32> instances;
     for(auto const& entry:_matches)
         if(Player* bot=ObjectAccessor::FindPlayer(entry.first))
@@ -192,6 +196,8 @@ void BotBattlegroundMgr::Update(uint32 diff)
     _timer+=diff;if(_timer<_interval)return;_timer=0;
     bool const enabled=_enabled && _maximum && sPlayerbotMgr->IsRandomBotsEnabled();
     std::map<Key,Seed> seeds;
+    uint32 const now=getMSTime();
+    _queueDelay.BeginScan();
     if (enabled)
         for (uint64 guid:sPlayerbotMgr->GetRealPlayerGuids())
         {
@@ -205,10 +211,20 @@ void BotBattlegroundMgr::Update(uint32 diff)
                 auto type=BattlegroundMgr::BGTemplateId(queueId);Battleground* bg=sBattlegroundMgr->GetBattlegroundTemplate(type);
                 if(!bg||bg->isArena()||player->getLevel()<bg->GetMinLevel()||player->getLevel()>bg->GetMaxLevel())continue;
                 auto bracket=GetBattlegroundBracketByLevel(bg->GetMapId(),player->getLevel());if(!bracket)continue;
-                seeds.emplace(Key{uint32(queueId),uint32(bracket->GetBracketId())},Seed{queueId,type,bracket,bg->GetMaxPlayersPerTeam()});
+                Key const key{uint32(queueId),uint32(bracket->GetBracketId())};
+                _queueDelay.Observe(key,info.JoinTime,now);
+                seeds.emplace(key,Seed{queueId,type,bracket,bg->GetMaxPlayersPerTeam()});
             }
         }
+    _queueDelay.EndScan();
     _humanQueues=uint32(seeds.size());
+    _delayedQueues=0;_nextFillDelay=0;
+    for(auto const& seed:seeds)
+        if(uint32 const remaining=_queueDelay.Remaining(seed.first,now,_humanQueueDelay))
+        {
+            ++_delayedQueues;
+            if(!_nextFillDelay || remaining<_nextFillDelay)_nextFillDelay=remaining;
+        }
     for (auto it=_queued.begin();it!=_queued.end();)
     {
         Player* bot=ObjectAccessor::FindPlayerInOrOutOfWorld(it->first);auto queueId=BattlegroundQueueTypeId(it->second);
@@ -302,6 +318,9 @@ void BotBattlegroundMgr::Update(uint32 diff)
     bool requestedReserve=false;
     for(auto const& entry:seeds)
     {
+        // Keep queue ownership/invitation handling above active during the wait,
+        // but neither queue bots nor provision reserves before the human window expires.
+        if(_queueDelay.Remaining(entry.first,now,_humanQueueDelay))continue;
         Seed const& seed=entry.second;auto& queue=sBattlegroundMgr->GetBattlegroundQueue(seed.queue);
         unsigned count[2]={};
         for(auto const& queued:queue.m_QueuedPlayers)
@@ -358,7 +377,8 @@ void BotBattlegroundMgr::Update(uint32 diff)
         bool needed=false;
         if(bot && enabled && !Owns(*it))
             for(auto const& entry:seeds)
-                if(bot->getLevel()>=entry.second.bracket->minLevel&&bot->getLevel()<=entry.second.bracket->maxLevel){needed=true;break;}
+                if(!_queueDelay.Remaining(entry.first,now,_humanQueueDelay) &&
+                    bot->getLevel()>=entry.second.bracket->minLevel&&bot->getLevel()<=entry.second.bracket->maxLevel){needed=true;break;}
         if(!Owns(*it)&&!needed&&bot&&!bot->IsBeingTeleported())
         {sPlayerbotMgr->RemoveBot(*it);it=_reserves.erase(it);}
         else ++it;

@@ -668,6 +668,11 @@ Playerbots.Social.Chat.LFGCooldown = 300
 # an instance when its last human leaves. No human means no automatic queues.
 Playerbots.Battlegrounds.Enable = 0
 Playerbots.Battlegrounds.CheckInterval = 1000
+# Seconds from the first real player joining this BG queue and level bracket
+# before bots fill the remaining team slots. Shared across factions; more humans
+# do not restart the wait. Resets when no uninvited humans remain in that queue.
+# 0 allows immediate filling; maximum 86400 (one day).
+Playerbots.Battlegrounds.HumanQueueDelay = 180
 Playerbots.Battlegrounds.MaxBots = 160
 # Create/reuse normal-faction reserve characters only when that bracket lacks
 # eligible pool bots. At most one native character/login request per scan.

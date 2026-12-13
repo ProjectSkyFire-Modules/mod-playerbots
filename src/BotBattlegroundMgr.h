@@ -3,6 +3,7 @@
 #define SF_BOT_BATTLEGROUND_MGR_H
 #include "Define.h"
 #include "BotBattlegroundTactics.h"
+#include "BotBattlegroundQueueDelay.h"
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -22,6 +23,8 @@ private:
     bool _enabled=false, _createMissing=false;
     uint32 _timer=0, _interval=1000, _maximum=160;
     uint32 _joins=0, _entries=0, _withdrawals=0, _humanQueues=0;
+    uint32 _humanQueueDelay=180000, _delayedQueues=0, _nextFillDelay=0;
+    BotBattlegroundQueueDelay _queueDelay;
     std::unordered_map<uint64,uint32> _queued;
     std::unordered_map<uint64,uint32> _matches;
     std::unordered_set<uint64> _reserves;
