@@ -1441,7 +1441,7 @@ void PlayerbotMgr::FinishSpawnBot(PendingBotLogin& pending)
     botSession->SetPacketObserver([this, characterGuid, guildGeneration](WorldPacket const& packet)
     {
         ObserveGuildPacket(characterGuid, guildGeneration, packet);
-    });
+    }, false); // Guild invitations and petitions do not need rendered object fields.
     if (isRandom)
         _randomBots.insert(characterGuid);
 
