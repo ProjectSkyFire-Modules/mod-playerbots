@@ -7,6 +7,7 @@
 #include "PlayerbotAI.h"
 #include "Battleground.h"
 #include "BattlegroundMgr.h"
+#include "Battlegrounds/Zones/BattlegroundEY.h"
 #include "BattlegroundQueue.h"
 #include "BattlegroundBotPolicy.h"
 #include "Config.h"
@@ -117,11 +118,21 @@ std::string BotBattlegroundMgr::Status() const
         if(Player* bot=ObjectAccessor::FindPlayer(entry.first))
             if(Battleground* bg=bot->GetBattleground())
                 if(instances.insert(bg->GetInstanceID()).second)
+                {
                     out<<"\nBG objectives: instance="<<bg->GetInstanceID()<<", type="<<uint32(bg->GetTypeID(true))
                         <<", plans="<<_plans.size()<<", players A/H="<<bg->GetPlayersCountByTeam(ALLIANCE)<<'/'<<bg->GetPlayersCountByTeam(HORDE)
                         <<", minimum="<<bg->GetMinPlayersPerTeam()<<", client close ms="<<bg->GetClientCloseTime()
-                        <<", score A/H="<<bg->GetTeamScore(TEAM_ALLIANCE)<<'/'<<bg->GetTeamScore(TEAM_HORDE)
-                        <<", carriers A/H="<<bg->GetFlagPickerGUID(TEAM_ALLIANCE)<<'/'<<bg->GetFlagPickerGUID(TEAM_HORDE);
+                        <<", score A/H="<<bg->GetTeamScore(TEAM_ALLIANCE)<<'/'<<bg->GetTeamScore(TEAM_HORDE);
+                    if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_EY)
+                    {
+                        auto* eye=static_cast<BattlegroundEY*>(bg);unsigned a=0,h=0;
+                        for(unsigned point=0;point<EY_POINTS_MAX;++point)
+                        {a+=eye->GetPointOwner(uint8(point))==ALLIANCE;h+=eye->GetPointOwner(uint8(point))==HORDE;}
+                        out<<", towers A/H="<<a<<'/'<<h<<", flag state="<<unsigned(eye->GetFlagState())
+                            <<", flag carrier="<<eye->GetFlagPickerGUID();
+                    }
+                    else out<<", carriers A/H="<<bg->GetFlagPickerGUID(TEAM_ALLIANCE)<<'/'<<bg->GetFlagPickerGUID(TEAM_HORDE);
+                }
     return out.str();
 }
 void BotBattlegroundMgr::Update(uint32 diff)

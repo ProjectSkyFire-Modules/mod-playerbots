@@ -6,6 +6,9 @@
 #include "PlayerbotMgr.h"
 #include "PlayerbotAI.h"
 #include "Chat.h"
+#include "BotBattlegroundMgr.h"
+#include "BotBattlegroundTactics.h"
+#include "Battleground.h"
 #include "Channel.h"
 #include "ChannelMgr.h"
 #include "Config.h"
@@ -67,6 +70,8 @@ void BotSocialMgr::LoadConfig()
     _settings.raid=flag("Playerbots.Social.Chat.Raid",true);
     _settings.general=flag("Playerbots.Social.Chat.General",true);
     _settings.lfg=flag("Playerbots.Social.Chat.LFG",true);
+    _settings.battleground=flag("Playerbots.Social.Chat.Battleground",true);
+    _settings.battlegroundCooldown=Bounded("Playerbots.Social.Chat.BattlegroundCooldown",45,15,600)*1000;
     _settings.generalCooldown=Bounded("Playerbots.Social.Chat.GeneralCooldown",180,30,3600)*1000;
     _settings.lfgCooldown=Bounded("Playerbots.Social.Chat.LFGCooldown",300,60,3600)*1000;
     _settings.requireAudience=flag("Playerbots.Social.Chat.RequireAudience",true);
@@ -259,6 +264,56 @@ void BotSocialMgr::ProcessConversation()
     _nextLine=_clock+_settings.lineInterval;
     if (++_conversation.turn==3) _conversation=Conversation{};
     else _conversation.due=_clock+_settings.replyDelay+(_lines%4)*1000;
+}
+
+void BotSocialMgr::BattlegroundChat(std::vector<uint64> const& guids)
+{
+    if(!_settings.CanSpeak(SocialChannel::Battleground) || _clock<_nextLine)return;
+    for(uint64 guid:guids)
+    {
+        Player* speaker=ObjectAccessor::FindPlayer(guid);
+        if(!speaker || !speaker->IsAlive() || !speaker->IsInWorld() || !speaker->GetSession() ||
+            !speaker->GetSession()->IsBot() || !sBotBattlegroundMgr->Owns(guid) ||
+            !speaker->CanSpeak() || speaker->IsBeingTeleported() || _profiles[guid].nextTalk>_clock)continue;
+        Battleground* bg=speaker->GetBattleground();Group* group=speaker->GetGroup();
+        if(!bg || !group || !group->isBGGroup() || (bg->GetStatus()!=STATUS_WAIT_JOIN && bg->GetStatus()!=STATUS_IN_PROGRESS))continue;
+        uint64 const key=(uint64(bg->GetInstanceID())<<32)|speaker->GetBGTeam();
+        if(_bgNextTalk[key]>_clock)continue;
+        bool audience=!_settings.requireAudience;
+        for(uint64 human:sPlayerbotMgr->GetRealPlayerGuids())
+            if(Player* player=ObjectAccessor::FindPlayer(human))
+                if(player->IsInWorld() && player->GetBattleground()==bg && player->GetGroup()==group &&
+                    player->GetBGTeam()==speaker->GetBGTeam()){audience=true;break;}
+        if(!audience)continue;
+        auto const* plan=sBotBattlegroundMgr->GetPlan(guid);if(!plan)continue;
+        using namespace BotBattlegroundTactics;
+        char const* line=nullptr;
+        switch(plan->objective)
+        {
+            case Objective::Prepare:line="Ready when the gates open. Let's stay together.";break;
+            case Objective::ExitStart:line="Heading down from the starting platform.";break;
+            case Objective::CaptureTower:line=plan->carrying?"I have the flag. Help secure this tower.":"Moving to take a tower. Watch for defenders.";break;
+            case Objective::DefendTower:line="I'll hold this tower. Call if you need support.";break;
+            case Objective::AssaultBase:line="I'm moving on a base. Cover the capture.";break;
+            case Objective::DefendBase:line="Holding this base. Keep an eye on the approaches.";break;
+            case Objective::DeliverFlag:line="I have the flag. Heading to a controlled tower.";break;
+            case Objective::ReturnHome:line="I have their flag. Heading back to our base.";break;
+            case Objective::HuntCarrier:line="Moving to intercept the enemy flag carrier.";break;
+            case Objective::EscortCarrier:line="I'm covering our flag carrier.";break;
+            case Objective::TakeFlag:line="I'm heading for the flag.";break;
+            case Objective::RecoverFlag:line="Moving to pick up the dropped flag.";break;
+            case Objective::ReturnFlag:line="I'll try to return our flag.";break;
+            case Objective::Guard:line="I'm watching our flag room.";break;
+            default:line="Moving up. Keep our healers covered.";break;
+        }
+        WorldPacket packet;
+        ChatHandler::BuildChatPacket(packet,ChatMsg::CHAT_MSG_INSTANCE,Language::LANG_UNIVERSAL,speaker,nullptr,line);
+        group->BroadcastPacket(&packet,false);
+        _bgNextTalk[key]=_clock+_settings.battlegroundCooldown;
+        _profiles[guid].nextTalk=_clock+_settings.botCooldown;
+        _nextLine=_clock+_settings.lineInterval;++_bgLines;++_lines;
+        return; // One native team-chat line per sweep, shared by the bot population.
+    }
 }
 
 void BotSocialMgr::StartConversation(std::vector<uint64> const& guids)
@@ -501,6 +556,9 @@ void BotSocialMgr::Update(uint32 diff)
     for (auto it=_zoneNextTalk.begin();it!=_zoneNextTalk.end();)
         if (it->second<=_clock) it=_zoneNextTalk.erase(it);else ++it;
     if (all.empty()) return;
+    for(auto it=_bgNextTalk.begin();it!=_bgNextTalk.end();)
+        if(it->second<=_clock)it=_bgNextTalk.erase(it);else ++it;
+    BattlegroundChat(all);
     // A rotating bounded window avoids a bot-pair scan across the whole population.
     std::vector<uint64> window;
     for (std::size_t i=0;i<std::min<std::size_t>(256,all.size());++i) window.push_back(all[(_cursor+i)%all.size()]);
@@ -531,6 +589,7 @@ std::string BotSocialMgr::Status() const
     std::ostringstream text;
     text<<"enabled="<<_settings.enabled<<", chat="<<_settings.chat<<", quiet="<<_settings.quiet
         <<", general="<<_settings.general<<", lfg="<<_settings.lfg
+        <<", battleground chat="<<_settings.battleground<<", bg lines="<<_bgLines
         <<", parties="<<_settings.formParties<<", raids="<<_settings.formRaids<<", guilds="<<_settings.formGuilds<<", human recruitment="<<_settings.recruitHumans
         <<"; conversations="<<_conversations<<", lines="<<_lines<<", active groups="<<_groups.size()
         <<", general/LFG lines="<<_generalLines<<"/"<<_lfgLines

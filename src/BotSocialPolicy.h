@@ -13,7 +13,7 @@
 
 namespace BotSocial
 {
-    enum class Channel { Say, Party, Guild, Raid, General, LookingForGroup };
+    enum class Channel { Say, Party, Guild, Raid, General, LookingForGroup, Battleground };
     enum class Role { Tank, Healer, Damage };
     enum class Topic { Greeting, Rest, Quest, Level, Party, Guild, Raid, Journey };
     enum class Personality { Friendly, Practical, Cautious, Adventurous };
@@ -33,6 +33,7 @@ namespace BotSocial
         bool quiet = false;
         bool say = true, party = true, guild = true, raid = true;
         bool general = true, lfg = true;
+        bool battleground = true;
         bool requireAudience = true;
         bool formParties = false, formRaids = false, formGuilds = false;
         bool recruitHumans = false, askHumanSignatures = false;
@@ -42,6 +43,7 @@ namespace BotSocial
         std::uint32_t botCooldown = 300000;
         std::uint32_t zoneCooldown = 90000;
         std::uint32_t generalCooldown = 180000, lfgCooldown = 300000;
+        std::uint32_t battlegroundCooldown = 45000;
         std::uint32_t formationInterval = 60000;
         std::uint32_t guildInterval = 300000;
         std::uint32_t groupLifetime = 1800000;
@@ -63,6 +65,7 @@ namespace BotSocial
                 case Channel::Raid: return raid;
                 case Channel::General: return general;
                 case Channel::LookingForGroup: return lfg;
+                case Channel::Battleground: return battleground;
             }
             return false;
         }

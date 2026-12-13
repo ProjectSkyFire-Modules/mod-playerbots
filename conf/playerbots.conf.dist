@@ -606,6 +606,10 @@ Playerbots.Social.Chat.Say = 1
 Playerbots.Social.Chat.Party = 1
 Playerbots.Social.Chat.Guild = 1
 Playerbots.Social.Chat.Raid = 1
+# Native battleground /instance team chat. Global Chat.Enable and Quiet still apply.
+Playerbots.Social.Chat.Battleground = 1
+# Minimum seconds between team callouts, shared by all bots on that team (15-600).
+Playerbots.Social.Chat.BattlegroundCooldown = 45
 # Speak when a real player can hear the selected channel.
 Playerbots.Social.Chat.RequireAudience = 1
 # All intervals below are seconds. Chat.Range is yards, clamped to 5-40.

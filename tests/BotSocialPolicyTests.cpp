@@ -31,19 +31,23 @@ int main()
     Check(SelectCharterSigner(signers,1,reachable)==0 && routeChecks==1,"Charter exceeded its route-search budget");
     Check(SelectCharterSigner(std::vector<SignatureCandidate>{},12,reachable)==0,"Empty charter candidate list selected a signer");
     Settings settings;
-    for (auto channel:{Channel::Say,Channel::Party,Channel::Guild,Channel::Raid,Channel::General,Channel::LookingForGroup})
+    for (auto channel:{Channel::Say,Channel::Party,Channel::Guild,Channel::Raid,Channel::General,Channel::LookingForGroup,Channel::Battleground})
         Check(!settings.CanSpeak(channel),"Disabled social feature spoke");
     settings.enabled=true;settings.formParties=true;settings.formRaids=true;settings.formGuilds=true;
-    for (auto channel:{Channel::Say,Channel::Party,Channel::Guild,Channel::Raid,Channel::General,Channel::LookingForGroup})
+    for (auto channel:{Channel::Say,Channel::Party,Channel::Guild,Channel::Raid,Channel::General,Channel::LookingForGroup,Channel::Battleground})
         Check(settings.CanSpeak(channel),"Enabled channel was blocked");
     settings.quiet=true;
-    for (auto channel:{Channel::Say,Channel::Party,Channel::Guild,Channel::Raid,Channel::General,Channel::LookingForGroup})
+    for (auto channel:{Channel::Say,Channel::Party,Channel::Guild,Channel::Raid,Channel::General,Channel::LookingForGroup,Channel::Battleground})
         Check(!settings.CanSpeak(channel),"Quiet mode leaked a channel");
     Check(settings.formParties && settings.formRaids && settings.formGuilds,"Quiet changed social actions");
     settings.quiet=false;settings.general=false;
     Check(!settings.CanSpeak(Channel::General) && settings.CanSpeak(Channel::LookingForGroup),"General and LFG switches are not independent");
     settings.general=true;settings.chat=false;
     Check(!settings.CanSpeak(Channel::Guild),"Chat disable leaked guild speech");
+    settings.chat=true;settings.battleground=false;
+    Check(!settings.CanSpeak(Channel::Battleground) && settings.CanSpeak(Channel::Raid),"Battleground chat switch muted unrelated channels");
+    settings.battleground=true;settings.chat=false;
+    Check(!settings.CanSpeak(Channel::Battleground),"Master chat switch leaked battleground speech");
     settings.chat=true;settings.say=false;
     Check(!settings.CanSpeak(Channel::Say) && settings.CanSpeak(Channel::Party),"Channel controls are not independent");
     settings.recruitHumans=true;

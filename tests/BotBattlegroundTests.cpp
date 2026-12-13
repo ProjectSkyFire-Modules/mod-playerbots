@@ -12,6 +12,28 @@ ByteBufferSourceException::ByteBufferSourceException(size_t,size_t,size_t) {}
 namespace Skyfire { void Assert(char const*,int,char const*,char const*) { std::abort(); } }
 int main()
 {
+    {
+        using namespace BotBattlegroundTactics;
+        unsigned hold=0,assault=0,flag=0;
+        for(unsigned slot=0;slot<15;++slot)
+        {
+            auto job=AssignStormJob(slot);hold+=job==StormJob::HoldTower;
+            assault+=job==StormJob::AssaultTower;flag+=job==StormJob::Flag;
+            auto point=BubbleRallyPoint(0,0,slot);
+            assert(std::hypot(point.x,point.y)<4.0f);
+            for(unsigned other=0;other<slot;++other)
+            {
+                auto previous=BubbleRallyPoint(0,0,other);
+                assert(std::hypot(point.x-previous.x,point.y-previous.y)>1.5f);
+            }
+        }
+        assert(hold==6 && assault==6 && flag==3);
+        // Secure home towers first; guards then hold them while assault squads move on.
+        assert(StormTowerPriority(0,469,true,false,0,50,0,0)>StormTowerPriority(67,469,false,false,0,50,0,0));
+        assert(StormTowerPriority(469,469,true,true,2,10,2,0)>StormTowerPriority(67,469,false,true,2,50,0,0));
+        assert(StormTowerPriority(67,469,true,false,2,50,0,0)>StormTowerPriority(469,469,false,false,2,50,0,0));
+        assert(StormTowerPriority(67,67,true,true,2,20,2,2)>StormTowerPriority(67,67,true,true,2,20,2,0));
+    }
     using BattlegroundMessageFormat::ActorNames;
     assert(ActorNames("$n claims the mine!","Walton","")=="Walton claims the mine!");
     assert(ActorNames("$N lost the flag to $n.","Luwatume","Walton")=="Walton lost the flag to Luwatume.");

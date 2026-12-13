@@ -638,7 +638,9 @@ bool PlayerbotAI::RunTravel()
     if (_bot->IsMounted() || _bot->HasAuraType(SPELL_AURA_MOUNTED))
         EnsureGroundMountCapability();
 
-    if (IsTravelArrived())
+    float arrivalTolerance=3.0f;
+    if(auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID()))arrivalTolerance=plan->radius;
+    if (IsTravelArrived(arrivalTolerance))
     {
         ClearTravelDestination();
         // Keep mount if master is still mounted; otherwise Sync will dismount.
@@ -1776,6 +1778,10 @@ bool PlayerbotAI::HandleBattleground()
     {ClearTravelDestination();BotMovement::StopAndIdle(_bot);return true;}
     auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID());
     if(!plan)return true; // World-thread objective snapshot arrives next scan.
+    if(plan->jump || (bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_EY &&
+        _bot->GetMotionMaster()->GetCurrentMovementGeneratorType()==EFFECT_MOTION_TYPE &&
+        _bot->movespline && !_bot->movespline->Finalized()))
+    {ClearTravelDestination();return true;}
     if(BotMovement::IsCasting(_bot))return true; // Complete native banner opening instead of recasting or walking away.
     if(!preparing)
     {

@@ -56,6 +56,7 @@ private:
     bool SendLine(Player* speaker, Player* partner, BotSocial::Channel channel, uint64 scope, std::string const& line);
     void StartConversation(std::vector<uint64> const& guids);
     void ProcessConversation();
+    void BattlegroundChat(std::vector<uint64> const& guids);
     void FormGroup(std::vector<uint64> const& guids);
     void MaintainGroups();
     void MaintainGuilds(std::vector<uint64> const& guids);
@@ -70,6 +71,7 @@ private:
     BotSocial::Settings _settings;
     std::unordered_map<uint64,Profile> _profiles;
     std::unordered_map<uint64,uint64> _zoneNextTalk;
+    std::unordered_map<uint64,uint64> _bgNextTalk;
     std::vector<SocialGroup> _groups;
     std::unordered_map<uint32,uint64> _guilds;
     Conversation _conversation;
@@ -78,6 +80,7 @@ private:
     uint64 _nextHumanOffer=0;
     uint64 _nextGeneral=0, _nextLfg=0;
     uint32 _generalLines=0, _lfgLines=0;
+    uint32 _bgLines=0;
     bool _stateLoaded=false;
     uint64 _clock=0, _nextConversation=0, _nextLine=0, _nextFormation=0, _nextGuild=0, _nextSweep=0;
     std::size_t _cursor=0;

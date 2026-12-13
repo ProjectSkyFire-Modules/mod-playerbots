@@ -1,6 +1,7 @@
 /* This file is part of Project SkyFire. See LICENSE.md. */
 #include "BotBattlegroundObjectives.h"
 #include "BotBattlegroundPackets.h"
+#include "engine/BotMovement.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotAI.h"
 #include "Battleground.h"
@@ -8,9 +9,12 @@
 #include "Battlegrounds/Zones/BattlegroundTP.h"
 #include "Battlegrounds/Zones/BattlegroundAB.h"
 #include "Battlegrounds/Zones/BattlegroundBFG.h"
+#include "Battlegrounds/Zones/BattlegroundEY.h"
 #include "DBCStores.h"
 #include "GameObject.h"
 #include "Map.h"
+#include "MotionMaster.h"
+#include "MoveSpline.h"
 #include "ObjectAccessor.h"
 #include "Opcodes.h"
 #include "Player.h"
@@ -24,6 +28,18 @@
 namespace
 {
     using namespace BotBattlegroundTactics;
+    unsigned TeamSlot(Player* bot,Battleground* bg)
+    {
+        unsigned slot=0;
+        for(auto const& entry:bg->GetPlayers())
+        {
+            if(entry.first==bot->GetGUID())break;
+            Player* teammate=ObjectAccessor::FindPlayer(entry.first);
+            if(teammate && teammate->GetBGTeam()==bot->GetBGTeam() &&
+                teammate->GetSession() && teammate->GetSession()->IsBot())++slot;
+        }
+        return slot;
+    }
     void Position(Plan& plan,WorldObject const* object)
     {
         if(object){plan.x=object->GetPositionX();plan.y=object->GetPositionY();plan.z=object->GetPositionZ();}
@@ -33,6 +49,13 @@ namespace
         Plan plan;plan.objective=Objective::Prepare;plan.radius=1.5f;
         float orientation;
         bg->GetTeamStartLoc(bot->GetBGTeam(),plan.x,plan.y,plan.z,orientation);
+        if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_EY)
+        {
+            RallyPoint const point=BubbleRallyPoint(plan.x,plan.y,TeamSlot(bot,bg));
+            plan.x=point.x;plan.y=point.y;plan.radius=0.8f;
+            bot->UpdateAllowedPositionZ(plan.x,plan.y,plan.z);
+            return plan;
+        }
         unsigned const side=bot->GetBGTeam()==ALLIANCE?0:1;
         float const* gate=nullptr;
         if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_AB)
@@ -52,6 +75,90 @@ namespace
         plan.x=rally.x;plan.y=rally.y;plan.z=gate[2];
         bot->UpdateAllowedPositionZ(plan.x,plan.y,plan.z);
         return plan;
+    }
+    Plan StormPlan(Player* bot,BattlegroundEY* bg)
+    {
+        Plan plan;
+        bool const alliance=bot->GetBGTeam()==ALLIANCE;
+        unsigned const slot=TeamSlot(bot,bg),team=bot->GetBGTeam();
+        float sx,sy,sz,orientation;bg->GetTeamStartLoc(team,sx,sy,sz,orientation);
+        if(bot->GetPositionZ()>1225.0f && bot->GetDistance2d(sx,sy)<100.0f)
+        {
+            // The spawn island's navmesh ends at this lip. Both landing points
+            // were checked against the map's walkable mesh and tower corridors.
+            plan.objective=Objective::ExitStart;plan.radius=1.0f;
+            plan.x=alliance?2490.93f:1840.0f;plan.y=alliance?1597.07f:1540.0f;plan.z=alliance?1230.81f:1231.11f;
+            if(bot->GetDistance(plan.x,plan.y,plan.z)<3.0f)
+            {
+                plan.x=alliance?2480.0f:1850.0f;plan.y=alliance?1597.0f:1540.0f;plan.z=alliance?1220.14f:1220.58f;
+                bot->UpdateAllowedPositionZ(plan.x,plan.y,plan.z);plan.jump=true;
+            }
+            return plan;
+        }
+        unsigned owned=0;
+        for(unsigned point=0;point<EY_POINTS_MAX;++point)if(bg->GetPointOwner(uint8(point))==team)++owned;
+        Player* carrier=ObjectAccessor::FindPlayer(bg->GetFlagPickerGUID());
+        if(carrier && carrier->GetMap()!=bot->GetMap())carrier=nullptr;
+        if(carrier==bot)
+        {
+            plan.carrying=true;plan.objective=Objective::DeliverFlag;
+            float nearest=1e9f;unsigned selected=alliance?DRAENEI_RUINS:BLOOD_ELF;
+            unsigned const triggers[EY_POINTS_MAX]={TR_FEL_REAVER_POINT,TR_BLOOD_ELF_POINT,TR_DRAENEI_RUINS_POINT,TR_MAGE_TOWER_POINT};
+            for(unsigned point=0;point<EY_POINTS_MAX;++point)
+                if(bg->GetPointOwner(uint8(point))==team)
+                    if(auto const* trigger=sAreaTriggerStore.LookupEntry(triggers[point]))
+                    {
+                        float distance=bot->GetDistance(trigger->x,trigger->y,trigger->z);
+                        if(distance<nearest){nearest=distance;selected=point;}
+                    }
+            if(owned)
+                if(auto const* trigger=sAreaTriggerStore.LookupEntry(triggers[selected]))
+                {
+                    plan.x=trigger->x;plan.y=trigger->y;plan.z=trigger->z;
+                    plan.captureTrigger=triggers[selected];plan.radius=1.5f;return plan;
+                }
+            // Keep the flag while helping take a home tower if none are owned.
+            plan.objective=Objective::CaptureTower;
+            plan.x=BG_EY_TriggerPositions[selected][0];plan.y=BG_EY_TriggerPositions[selected][1];
+            plan.z=BG_EY_TriggerPositions[selected][2];plan.radius=8.0f;return plan;
+        }
+        StormJob const job=AssignStormJob(slot);
+        if(job==StormJob::Flag)
+        {
+            if(carrier)
+            {
+                plan.objective=carrier->GetBGTeam()==team?Objective::EscortCarrier:Objective::HuntCarrier;
+                plan.focus=carrier->GetGUID();Position(plan,carrier);plan.radius=6.0f;return plan;
+            }
+            GameObject* flag=bg->GetFlagState()==BG_EY_FLAG_STATE_ON_GROUND?
+                bot->GetMap()->GetGameObject(bg->GetDroppedFlagGUID()):bg->GetBGObject(BG_EY_OBJECT_FLAG_NETHERSTORM);
+            if(flag && flag->isSpawned() && (bg->GetFlagState()==BG_EY_FLAG_STATE_ON_BASE || bg->GetFlagState()==BG_EY_FLAG_STATE_ON_GROUND))
+            {
+                plan.objective=bg->GetFlagState()==BG_EY_FLAG_STATE_ON_GROUND?Objective::RecoverFlag:Objective::TakeFlag;
+                plan.object=flag->GetGUID();Position(plan,flag);plan.radius=2.0f;return plan;
+            }
+        }
+        bool const hold=job==StormJob::HoldTower;
+        unsigned const home=(alliance?2:0)+(slot%2);
+        unsigned const preferred=!hold && owned>=2?(home+2)%EY_POINTS_MAX:home;
+        float best=-1e9f;unsigned selected=preferred;
+        for(unsigned point=0;point<EY_POINTS_MAX;++point)
+        {
+            unsigned friends=0,enemies=0;
+            for(auto const& member:bg->GetPlayers())
+                if(Player* other=ObjectAccessor::FindPlayer(member.first))
+                    if(other!=bot && other->IsAlive() && other->GetMap()==bot->GetMap() &&
+                        other->GetDistance(BG_EY_TriggerPositions[point][0],BG_EY_TriggerPositions[point][1],BG_EY_TriggerPositions[point][2])<35.0f)
+                    {if(other->GetBGTeam()==team)++friends;else ++enemies;}
+            float priority=StormTowerPriority(bg->GetPointOwner(uint8(point)),team,point==preferred,hold,owned,
+                bot->GetDistance(BG_EY_TriggerPositions[point][0],BG_EY_TriggerPositions[point][1],BG_EY_TriggerPositions[point][2]),friends,enemies);
+            if(priority>best){best=priority;selected=point;}
+        }
+        plan.objective=bg->GetPointOwner(uint8(selected))==team?Objective::DefendTower:Objective::CaptureTower;
+        plan.x=BG_EY_TriggerPositions[selected][0]+float(int(slot%3)-1)*3.0f;
+        plan.y=BG_EY_TriggerPositions[selected][1]+float(int(slot%2)*2-1)*3.0f;
+        plan.z=BG_EY_TriggerPositions[selected][2];plan.radius=5.0f;
+        return plan; // Presence drives the native tower capture bar; no banner click.
     }
     template<class ResourceBattleground>
     Plan BasePlan(Player* bot,ResourceBattleground* bg,unsigned count,float const positions[][4])
@@ -173,6 +280,8 @@ BotBattlegroundTactics::Plan BotBattlegroundObjectives::Build(Player* bot)
             return BasePlan(bot,static_cast<BattlegroundAB*>(bg),BG_AB_DYNAMIC_NODES_COUNT,BG_AB_NodePositions);
         case BattlegroundTypeId::BATTLEGROUND_BFG:
             return BasePlan(bot,static_cast<BattlegroundBFG*>(bg),GILNEAS_BG_DYNAMIC_NODES_COUNT,GILNEAS_BG_NodePositions);
+        case BattlegroundTypeId::BATTLEGROUND_EY:
+            return StormPlan(bot,static_cast<BattlegroundEY*>(bg));
         default:break;
     }
     Plan plan;
@@ -188,6 +297,17 @@ bool BotBattlegroundObjectives::Interact(Player* bot,BotBattlegroundTactics::Pla
 {
     if(!bot || !bot->IsInWorld() || !bot->IsAlive() || bot->IsBeingTeleported() ||
         !bot->GetBattleground() || bot->GetBattleground()->GetStatus()!=STATUS_IN_PROGRESS)return false;
+    if(plan.jump)
+    {
+        if(!BotMovement::CanMove(bot))return false;
+        if(bot->GetMotionMaster()->GetCurrentMovementGeneratorType()==EFFECT_MOTION_TYPE &&
+            bot->movespline && !bot->movespline->Finalized())return false;
+        float const distance=bot->GetDistance2d(plan.x,plan.y),drop=bot->GetPositionZ()-plan.z;
+        if(!std::isfinite(plan.z) || distance<2.0f || distance>20.0f || drop<2.0f || drop>20.0f)return false;
+        bot->StopMoving();bot->GetMotionMaster()->Clear();
+        bot->GetMotionMaster()->MoveJump(plan.x,plan.y,plan.z,12.0f,5.0f);
+        return true;
+    }
     if(plan.object)
     {
         GameObject* object=bot->GetMap()->GetGameObject(plan.object);
