@@ -6,7 +6,7 @@
 namespace BotBattlegroundTactics
 {
     enum class Role { Attack, Defend, Support };
-    enum class Objective { Advance, TakeFlag, RecoverFlag, ReturnHome, ReturnFlag, HuntCarrier, EscortCarrier, Guard, AssaultBase, DefendBase, Prepare, CaptureTower, DefendTower, DeliverFlag, ExitStart, CaptureGraveyard, DefendGraveyard, AttackCaptain, AttackGeneral };
+    enum class Objective { Advance, TakeFlag, RecoverFlag, ReturnHome, ReturnFlag, HuntCarrier, EscortCarrier, Guard, AssaultBase, DefendBase, Prepare, CaptureTower, DefendTower, DeliverFlag, ExitStart, CaptureGraveyard, DefendGraveyard, AttackCaptain, AttackGeneral, BoardSiege, BombardGate, DefendSiege, TakeRelic, RideBoat };
     enum class StormJob { HoldTower, AssaultTower, Flag };
     inline StormJob AssignStormJob(unsigned slot)
     { return slot%5==4?StormJob::Flag:slot%5<2?StormJob::HoldTower:StormJob::AssaultTower; }
@@ -93,6 +93,11 @@ namespace BotBattlegroundTactics
             case Objective::DefendGraveyard:return "defend graveyard";
             case Objective::AttackCaptain:return "attack enemy captain";
             case Objective::AttackGeneral:return "attack enemy general";
+            case Objective::BoardSiege:return "board siege vehicle";
+            case Objective::BombardGate:return "bombard siege gate";
+            case Objective::DefendSiege:return "defend siege line";
+            case Objective::TakeRelic:return "capture titan relic";
+            case Objective::RideBoat:return "ride landing boat";
             default:return "advance";
         }
     }
@@ -100,7 +105,8 @@ namespace BotBattlegroundTactics
     {
         Objective objective=Objective::Advance;
         float x=0,y=0,z=0,radius=5;
-        std::uint64_t focus=0,object=0;
+        std::uint64_t focus=0,object=0,vehicle=0,boat=0;
+        bool holdPosition=false,crossing=false;
         unsigned captureTrigger=0;
         unsigned interactionSpell=0;
         bool carrying=false;

@@ -294,6 +294,11 @@ void BotSocialMgr::BattlegroundChat(std::vector<uint64> const& guids)
             case Objective::DefendGraveyard:line="Holding our graveyard. Watch for a recapture.";break;
             case Objective::AttackCaptain:line="Moving on their captain. Keep our healers covered.";break;
             case Objective::AttackGeneral:line="Their defenses are weakened. Push their general together.";break;
+            case Objective::RideBoat:line="Staying aboard until we reach the beach.";break;
+            case Objective::BoardSiege:line="Taking a siege vehicle. Cover the driver.";break;
+            case Objective::BombardGate:line="Bringing the demolisher to the gate. Keep defenders off us.";break;
+            case Objective::DefendSiege:line="Watch the siege line. Stop their demolishers.";break;
+            case Objective::TakeRelic:line="The chamber is open. Push for the relic!";break;
             case Objective::Prepare:line="Ready when the gates open. Let's stay together.";break;
             case Objective::ExitStart:line="Heading down from the starting platform.";break;
             case Objective::CaptureTower:line=plan->carrying?"I have the flag. Help secure this tower.":"Moving to take a tower. Watch for defenders.";break;

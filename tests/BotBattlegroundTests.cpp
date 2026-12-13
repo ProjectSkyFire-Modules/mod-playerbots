@@ -3,6 +3,7 @@
 #include "BattlegroundBotPolicy.h"
 #include "BotBattlegroundTactics.h"
 #include "BotAlteracValleyTactics.h"
+#include "BotStrandTactics.h"
 #include "BattlegroundTimerPolicy.h"
 #include "BattlegroundMessageFormat.h"
 #include <cassert>
@@ -13,6 +14,120 @@ ByteBufferSourceException::ByteBufferSourceException(size_t,size_t,size_t) {}
 namespace Skyfire { void Assert(char const*,int,char const*,char const*) { std::abort(); } }
 int main()
 {
+    {
+        namespace SA=BotStrandTactics;
+        for(unsigned flags=0;flags<64;++flags)
+        {
+            bool const expected=flags==1 || flags==4 || flags==5;
+            assert(SA::GroundRouteUsable(true,flags,2)==expected);
+            assert(!SA::GroundRouteUsable(false,flags,2));
+            assert(!SA::GroundRouteUsable(true,flags,1));
+        }
+        assert(SA::GroundStepUsable(2.0f,1.0f));
+        assert(!SA::GroundStepUsable(2.0f,8.0f)); // No flight across drops or stairs.
+        assert(!SA::GroundStepUsable(20.0f,0.0f)); // Every segment must retain terrain samples.
+        assert(!SA::GroundStepUsable(2.0f,std::nanf("")));
+        {
+            std::array<bool,4> ready{{true,true,true,true}};
+            std::array<bool,8> available{{false,false,false,false,true,true,true,true}};
+            std::array<std::array<float,8>,4> distance{};
+            for(unsigned driver=0;driver<4;++driver)for(unsigned vehicle=0;vehicle<8;++vehicle)
+                distance[driver][vehicle]=float(vehicle*10+driver);
+            auto assigned=SA::ReplacementVehicles(ready,available,distance);
+            for(unsigned driver=0;driver<4;++driver)assert(assigned[driver]==int(4+driver));
+            // A driver whose old pair is gone can take a free tank from any other pair.
+            ready={{false,true,false,false}};available.fill(false);available[2]=true;
+            assigned=SA::ReplacementVehicles(ready,available,distance);assert(assigned[1]==2);
+            assert(assigned[0]==-1 && assigned[2]==-1 && assigned[3]==-1);
+            available[2]=false;assert(SA::ReplacementVehicles(ready,available,distance)[1]==-1); // Occupied or locked.
+            for(unsigned mask=0;mask<256;++mask)
+            {
+                ready.fill(true);for(unsigned n=0;n<8;++n)available[n]=(mask&(1u<<n))!=0;
+                assigned=SA::ReplacementVehicles(ready,available,distance);unsigned used=0;
+                for(int index:assigned)if(index>=0){assert(available[unsigned(index)]);assert(!(used&(1u<<index)));used|=1u<<index;}
+            }
+        }
+        {
+            unsigned guns=0;
+            for(unsigned slot=0;slot<15;++slot)
+            {
+                auto const station=SA::DefenderStation(slot);
+                assert(station.cannon==(slot<4?int(6+slot):-1));
+                guns+=station.cannon>=0;
+                for(unsigned other=0;other<slot;++other)
+                {
+                    auto const previous=SA::DefenderStation(other);
+                    assert(std::hypot(station.x-previous.x,station.y-previous.y)>6.0f);
+                    auto const a=SA::DefenderLineOffset(slot),b=SA::DefenderLineOffset(other);
+                    assert(std::hypot(a.x-b.x,a.y-b.y)>=6.0f);
+                }
+            }
+            assert(guns==4);
+            assert(SA::CanUseSiegeInPhase(false,true,true)); // Defenders can man guns during preparation.
+            assert(!SA::CanUseSiegeInPhase(false,false,true));
+            assert(!SA::CanUseSiegeInPhase(false,true,false)); // Attack tanks remain locked during boarding.
+            assert(SA::CanUseSiegeInPhase(true,false,false));
+        }
+        unsigned jobs[3]={};
+        for(unsigned slot=0;slot<15;++slot)++jobs[unsigned(SA::AttackJob(slot))];
+        assert(jobs[0]==4 && jobs[1]==3 && jobs[2]==8);
+        // Every gate combination must respect the outer/inner/yellow/chamber unlock chain.
+        for(unsigned bits=0;bits<64;++bits)
+            for(unsigned lane=0;lane<2;++lane)
+            {
+                std::array<bool,6> broken;
+                for(unsigned gate=0;gate<6;++gate)broken[gate]=(bits&(1u<<gate))!=0;
+                unsigned const gate=SA::NextGate(broken,lane);
+                if(gate==SA::Relic)assert(SA::RelicOpen(broken));
+                else
+                {
+                    assert(!broken[gate]);
+                    if(gate==SA::Red || gate==SA::Purple)assert(SA::OuterOpen(broken));
+                    if(gate==SA::Yellow)assert(SA::InnerOpen(broken));
+                    if(gate==SA::Ancient)assert(SA::InnerOpen(broken) && broken[SA::Yellow]);
+                }
+                assert(SA::GraveyardUnlocked(broken,2)==SA::OuterOpen(broken));
+                assert(SA::GraveyardUnlocked(broken,3)==SA::OuterOpen(broken));
+                assert(SA::GraveyardUnlocked(broken,4)==SA::InnerOpen(broken));
+                std::array<bool,3> ours{{false,false,false}};
+                for(unsigned slot=0;slot<3;++slot)
+                {
+                    int n=SA::Graveyard(broken,ours,slot);
+                    assert(n<0 || SA::GraveyardUnlocked(broken,unsigned(n)));
+                    if(n>=0){ours[n-2]=true;assert(SA::Graveyard(broken,ours,slot)!=n);}
+                }
+            }
+        std::array<bool,6> broken{{false,false,false,false,false,false}};
+        assert(SA::NextGate(broken,0)==SA::Blue && SA::NextGate(broken,1)==SA::Green);
+        broken[SA::Blue]=true;assert(SA::NextGate(broken,1)==SA::Red); // Use the opened lane.
+        broken[SA::Red]=true;assert(SA::NextGate(broken,0)==SA::Yellow);
+        broken[SA::Yellow]=true;assert(SA::NextGate(broken,0)==SA::Ancient);
+        broken[SA::Ancient]=true;assert(SA::NextGate(broken,0)==SA::Relic);
+        broken.fill(false);assert(SA::NextGate(broken,0)==SA::Blue); // Round swap resets the chain.
+        for(unsigned vehicle=0;vehicle<8;++vehicle)
+        {
+            unsigned assigned=0;
+            for(unsigned slot=0;slot<15;++slot)assigned+=SA::DriverVehicle(slot,vehicle);
+            assert(assigned==1); // Never race several drivers into the same seat.
+        }
+        assert(!SA::NeedsBreach(false,SA::Blue,1450,1431,1200,20)); // Never cross a standing gate.
+        assert(SA::NeedsBreach(true,SA::Blue,1413,1431,1200,20)); // Continue beyond the blue door's old mesh.
+        assert(!SA::NeedsBreach(true,SA::Blue,1390,1431,1200,20));
+        assert(!SA::NeedsBreach(true,SA::Blue,1450,1431,1200,100)); // Never issue a long shortcut.
+        assert(!SA::NeedsBreach(true,SA::Blue,1450,1431,1500,20));
+        assert(SA::CanBoard(true,true,true,false,false));
+        assert(!SA::CanBoard(true,true,false,false,false)); // Human or bot already occupies the driver seat.
+        assert(!SA::CanBoard(true,false,true,false,false));
+        assert(!SA::CanBoard(false,true,true,false,false));
+        assert(!SA::CanBoard(true,true,true,true,false));
+        assert(!SA::CanBoard(true,true,true,false,true)); // Warmup-locked vehicle.
+        assert(SA::SegmentFraction(0,60000,0,60633)==0);
+        assert(std::fabs(SA::SegmentFraction(0,60000,30000,60633)-0.5f)<0.001f);
+        assert(SA::SegmentFraction(0,60133,60133,60633)==1);
+        assert(std::fabs(SA::SegmentFraction(60000,1000,0,60633)-633.0f/1633.0f)<0.001f);
+        assert(SA::ValidBoatOffset(0,0,12) && !SA::ValidBoatOffset(100,0,12));
+        assert(!SA::ValidBoatOffset(0,0,100));
+    }
     {
         namespace AV=BotAlteracValleyTactics;
         unsigned jobs[4]={};

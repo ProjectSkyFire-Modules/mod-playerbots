@@ -9,10 +9,13 @@
 #include "BattlegroundMgr.h"
 #include "Battlegrounds/Zones/BattlegroundEY.h"
 #include "Battlegrounds/Zones/BattlegroundAV.h"
+#include "Battlegrounds/Zones/BattlegroundSA.h"
+#include "Vehicle.h"
 #include "BattlegroundQueue.h"
 #include "BattlegroundBotPolicy.h"
 #include "Config.h"
 #include "Creature.h"
+#include "PathGenerator.h"
 #include "DBCStores.h"
 #include "Group.h"
 #include "LFGMgr.h"
@@ -124,6 +127,17 @@ std::string BotBattlegroundMgr::Status() const
                         <<", plans="<<_plans.size()<<", players A/H="<<bg->GetPlayersCountByTeam(ALLIANCE)<<'/'<<bg->GetPlayersCountByTeam(HORDE)
                         <<", minimum="<<bg->GetMinPlayersPerTeam()<<", client close ms="<<bg->GetClientCloseTime()
                         <<", score A/H="<<bg->GetTeamScore(TEAM_ALLIANCE)<<'/'<<bg->GetTeamScore(TEAM_HORDE);
+                    unsigned alive=0,dead=0,ghosts=0,waiting=0,queued=0;
+                    for(auto const& member:bg->GetPlayers())
+                        if(Player* player=ObjectAccessor::FindPlayer(member.first))
+                            if(player->GetSession() && player->GetSession()->IsBot())
+                            {
+                                if(player->IsAlive())++alive;else ++dead;
+                                ghosts+=player->HasFlag(PLAYER_FIELD_PLAYER_FLAGS,PLAYER_FLAGS_GHOST);
+                                waiting+=player->HasAura(SPELL_WAITING_FOR_RESURRECT);
+                                queued+=bg->IsPlayerInResurrectQueue(player->GetGUID());
+                            }
+                    out<<", bot resurrection alive/dead/ghost/waiting/queued="<<alive<<'/'<<dead<<'/'<<ghosts<<'/'<<waiting<<'/'<<queued;
                     if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_EY)
                     {
                         auto* eye=static_cast<BattlegroundEY*>(bg);unsigned a=0,h=0;
@@ -146,8 +160,31 @@ std::string BotBattlegroundMgr::Status() const
                             <<", graveyards A/H="<<a<<'/'<<h<<", towers destroyed A/H="<<burnA<<'/'<<burnH
                             <<", assaults="<<assaults<<", captains alive A/H="<<av->IsCaptainAlive(TEAM_ALLIANCE)<<'/'<<av->IsCaptainAlive(TEAM_HORDE);
                     }
+                    else if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_SA)
+                    {
+                        auto* strand=static_cast<BattlegroundSA*>(bg);
+                        out<<", SA attacker="<<(strand->Attackers==TEAM_ALLIANCE?"A":"H")
+                            <<", round state="<<unsigned(strand->GetSiegeStatus())<<", elapsed ms="<<strand->GetSiegeElapsed()
+                            <<", remaining ms="<<strand->GetSiegeRemaining()<<", gates=";
+                        for(unsigned n=0;n<6;++n)out<<unsigned(strand->GetGateState(n))<<(n==5?';':',');
+                        out<<" graveyards R/L/C="<<strand->GetGraveyardOwner(2)<<'/'<<strand->GetGraveyardOwner(3)<<'/'<<strand->GetGraveyardOwner(4)
+                            <<", "<<strand->GetBoatDebugStatus();
+                    }
                     else out<<", carriers A/H="<<bg->GetFlagPickerGUID(TEAM_ALLIANCE)<<'/'<<bg->GetFlagPickerGUID(TEAM_HORDE);
                 }
+    for(auto const& item:_plans)
+        if(item.second.vehicle)
+            if(Player* bot=ObjectAccessor::FindPlayer(item.first))
+                if(Creature* vehicle=bot->GetMap()->GetCreature(item.second.vehicle))
+                    if(vehicle->GetEntry()==NPC_DEMOLISHER_SA)
+                    {
+                        PathGenerator path(vehicle);path.SetUseStraightPath(true,true);
+                        bool const ok=path.CalculatePath(item.second.x,item.second.y,item.second.z);
+                        out<<"\nSiege path: driver="<<bot->GetName()<<", vehicle="<<vehicle->GetGUIDLow()
+                            <<", position="<<vehicle->GetPositionX()<<','<<vehicle->GetPositionY()<<','<<vehicle->GetPositionZ()
+                            <<", path="<<ok<<'/'<<unsigned(path.GetPathType())<<'/'<<path.GetPath().size()
+                            <<", ignore pathfinding="<<vehicle->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING);
+                    }
     return out.str();
 }
 void BotBattlegroundMgr::Update(uint32 diff)
@@ -206,11 +243,18 @@ void BotBattlegroundMgr::Update(uint32 diff)
         // Do not discard ownership just because it is not in-world yet.
         Player* bot=ObjectAccessor::FindPlayerInOrOutOfWorld(it->first);
         if(!bot){it=_matches.erase(it);continue;}
-        if(bot->IsBeingTeleported()){++it;continue;}
+        if(bot->IsBeingTeleported())
+        {
+            bot->GetSession()->FinalizeBotTeleport(); // Native round swaps also need the socketless ACK.
+            if(bot->IsBeingTeleported()){++it;continue;}
+        }
         Battleground* bg=bot->GetBattleground();
         if(!bg){it=_matches.erase(it);continue;}
-        if(!enabled||bg->GetStatus()==STATUS_WAIT_LEAVE||!HumanIn(bg))
+        if(!enabled||!HumanIn(bg))
         {bot->LeaveBattleground();it=_matches.erase(it);continue;}
+        // Preserve the roster while humans review the native results screen.
+        // The BG countdown or the last human leaving will release these bots.
+        if(bg->GetStatus()==STATUS_WAIT_LEAVE){++it;continue;}
         if(!bot->IsAlive())
         {
             // Mirror normal spirit release, then use the BG's own healer wave.
@@ -222,9 +266,19 @@ void BotBattlegroundMgr::Update(uint32 diff)
                 bot->BuildPlayerRepop();bot->RepopAtGraveyard();
                 if(bot->IsBeingTeleported())bot->GetSession()->FinalizeBotTeleport();
             }
-            if(bot->HasFlag(PLAYER_FIELD_PLAYER_FLAGS,PLAYER_FLAGS_GHOST) && !bot->HasAura(SPELL_WAITING_FOR_RESURRECT))
-                if(Creature* guide=bot->FindNearestCreature(bot->GetBGTeam()==ALLIANCE?13116:13117,20.0f))
-                    bg->AddPlayerToResurrectQueue(guide->GetGUID(),bot->GetGUID());
+            if(bot->HasFlag(PLAYER_FIELD_PLAYER_FLAGS,PLAYER_FLAGS_GHOST) && !bg->IsPlayerInResurrectQueue(bot->GetGUID()))
+            {
+                // Resolve the BG's registered guides like the native queue handler.
+                // Their death state can change during respawn; it is not eligibility.
+                Creature* nearest=nullptr;float range=20.0f;
+                unsigned const entry=bot->GetBGTeam()==ALLIANCE?13116:13117;
+                for(uint64 guid:bg->BgCreatures)
+                    if(Creature* guide=bot->GetMap()->GetCreature(guid))
+                        if(guide->GetEntry()==entry && guide->IsSpiritService())
+                            if(bot->GetDistance(guide)<=range)
+                            {nearest=guide;range=bot->GetDistance(guide);}
+                if(nearest)bg->AddPlayerToResurrectQueue(nearest->GetGUID(),bot->GetGUID());
+            }
         }
         ++it;
     }
@@ -236,7 +290,12 @@ void BotBattlegroundMgr::Update(uint32 diff)
                  bot->GetBattleground()->GetStatus()==STATUS_IN_PROGRESS))
             {
                 auto plan=BotBattlegroundObjectives::Build(bot);
-                if(BotBattlegroundObjectives::Interact(bot,plan))plan=BotBattlegroundObjectives::Build(bot);
+                if(BotBattlegroundObjectives::Interact(bot,plan))
+                {
+                    // Strand's relic can end the round and teleport every entrant.
+                    if(bot->IsBeingTeleported() || !bot->GetBattleground())continue;
+                    plan=BotBattlegroundObjectives::Build(bot);
+                }
                 _plans.emplace(entry.first,plan);
             }
     std::vector<uint64> bots;sPlayerbotMgr->GetBotGuids(bots);

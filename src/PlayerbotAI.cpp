@@ -99,7 +99,7 @@ namespace
     constexpr uint32 BOT_REFRESHMENT_SPELL = 128701;
 
     // Level-based rest auras: the item's own Food (OBS_MOD_HEALTH) / Drink spell,
-    // applied directly. Drink spells must be in the core's periodic-dummy →
+    // applied directly. Drink spells must be in the core's periodic-dummy â†’
     // MOD_POWER_REGEN list (AuraEffect::CalculatePeriodic).
     struct BotRestTier
     {
@@ -124,7 +124,7 @@ namespace
 
     BotRestTier const BotDrinkTiers[] =
     {
-        { 85, 104262 },  // Roasted Barley Tea (81406) — drink part of its Refreshment
+        { 85, 104262 },  // Roasted Barley Tea (81406) â€” drink part of its Refreshment
         { 80, 80167 },   // Highland Spring Water (58257)
         { 70, 43182 },   // Pungent Seal Whey (33444)
         { 60, 27089 },   // Purified Draenic Water (27860)
@@ -179,7 +179,7 @@ namespace
     constexpr float BOT_OFFHEAL_BELOW_PCT = 30.0f;
 
     // How far a bot will walk to loot a corpse or reach a repairer.
-    // Keep loot near the group — long seeks cause follow↔loot thrash.
+    // Keep loot near the group â€” long seeks cause followâ†”loot thrash.
     constexpr float BOT_LOOT_SEEK_DIST = 25.0f;
     // Long enough to fall through to the next ability, short enough to retry once the cause clears.
     constexpr uint32 BOT_SPELL_BACKOFF_MS = 3000;
@@ -202,7 +202,7 @@ namespace
     constexpr float BOT_REPAIR_THRESHOLD = 0.50f;
 
     // Rest / save-mana defaults (override via Playerbots.Rest.* / SaveMana.Threshold).
-    // Strategy enable/disable is runtime co/nc only — not config.
+    // Strategy enable/disable is runtime co/nc only â€” not config.
     constexpr float BOT_REST_REGEN_PCT = 0.15f;
 
     bool CanFitLootItem(Player* looter, uint32 itemId, uint32 count)
@@ -214,7 +214,7 @@ namespace
     }
 
     // Free loot the bot can actually put in bags (or gold). Does not include
-    // roll-blocked threshold items — those are opened once to start rolls.
+    // roll-blocked threshold items â€” those are opened once to start rolls.
     bool HasStorableFreeLoot(Player* looter, Loot* loot)
     {
         return PlayerbotLoot::HasStorableLoot(looter, loot, CanFitLootItem);
@@ -317,7 +317,7 @@ namespace
             if (!_bot->IsWithinDist(creature, _range))
                 return false;
             // Class/profession trainers often also carry QUESTGIVER. Spells come from
-            // init — never walk up and open trainer gossip (spams DB/gossip errors).
+            // init â€” never walk up and open trainer gossip (spams DB/gossip errors).
             if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_TRAINER))
                 return false;
             if (!creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER))
@@ -392,7 +392,7 @@ void PlayerbotAI::AfterInitRelocate(bool didTeleport)
             _bot->SetStandState(UNIT_STAND_STATE_STAND);
     }
 
-    // Init resets to follow/food/loot — ungrouped random bots must resume
+    // Init resets to follow/food/loot â€” ungrouped random bots must resume
     // open-world questing/grind or they stand still after a scatter teleport.
     if (!_clientControlled && !_bot->GetGroup() && sPlayerbotMgr->IsRandomBot(_bot->GetGUID()))
     {
@@ -480,7 +480,7 @@ void PlayerbotAI::ReleaseSelfMovement()
     if (!_bot || !_bot->IsInWorld())
         return;
 
-    // Stop the spline we started. Skip while a cast is in progress — StopAndIdle
+    // Stop the spline we started. Skip while a cast is in progress â€” StopAndIdle
     // refuses then, and cutting the cast is worse than finishing it server-side.
     if (wasDriving && !BotMovement::IsCasting(_bot))
         BotMovement::StopAndIdle(_bot);
@@ -631,7 +631,7 @@ bool PlayerbotAI::RunTravel()
         return false;
     }
 
-    // Finish mount cast before pathing — movement cancels mount spells.
+    // Finish mount cast before pathing â€” movement cancels mount spells.
     if (BotMovement::IsCasting(_bot))
         return true;
 
@@ -718,7 +718,7 @@ bool PlayerbotAI::HandleGoCommand(Player* from, std::string const& args, bool ac
     while (!body.empty() && body.back() == ' ')
         body.pop_back();
 
-    // go / go here → master position or master's selected unit.
+    // go / go here â†’ master position or master's selected unit.
     if (body.empty() || body == "here")
     {
         float x = from->GetPositionX();
@@ -1053,7 +1053,7 @@ bool PlayerbotAI::HandleAutoGearCommand(Player* from, std::string const& args, b
     }
     if (_bot->IsInCombat())
     {
-        reply("In combat — cannot change gear.");
+        reply("In combat â€” cannot change gear.");
         return true;
     }
 
@@ -1200,7 +1200,7 @@ bool PlayerbotAI::HandlePositionCommand(Player* from, std::string const& args, b
         return HandleGoCommand(from, name, acknowledge);
     }
 
-    // Bare name → go to that saved position.
+    // Bare name â†’ go to that saved position.
     return HandleGoCommand(from, body, acknowledge);
 }
 bool PlayerbotAI::IsGroupInCombatPublic() const { return GroupInCombat(); }
@@ -1242,7 +1242,9 @@ std::string PlayerbotAI::DescribeTravel() const
         <<", passive="<<(HasStrategy("passive",BotState::NonCombat) || HasStrategy("passive",BotState::Combat))
         <<", lfg="<<uint32(sLFGMgr->GetState(_bot->GetGUID()))<<", group invite="<<(_bot->GetGroupInvite()!=nullptr)
         <<", guild invite="<<_bot->GetGuildIdInvited()<<", random="<<sPlayerbotMgr->IsRandomBot(_bot->GetGUID())
-        <<", teleport="<<_bot->IsBeingTeleported()<<", flight="<<_bot->IsInFlight()<<", transport="<<(_bot->GetTransport()!=nullptr);
+        <<", teleport="<<_bot->IsBeingTeleported()<<", flight="<<_bot->IsInFlight()<<", transport="<<(_bot->GetTransport()!=nullptr)
+        <<", transport guid="<<_bot->GetTransGUID()<<", offset="<<_bot->m_movementInfo.transport.pos.GetPositionX()<<','
+        <<_bot->m_movementInfo.transport.pos.GetPositionY()<<','<<_bot->m_movementInfo.transport.pos.GetPositionZ();
     out<<"; terrain swaps=";
     for (uint32 swap:_bot->GetTerrainSwaps()) out<<swap<<",";
     if (_travel.mapId==_bot->GetMapId() && (_travel.active || _travel.x!=0 || _travel.y!=0 || _travel.z!=0))
@@ -1273,7 +1275,7 @@ bool PlayerbotAI::IsSafeAttackTarget(Unit const* target) const
 {
     if (!_bot || !target || !target->IsAlive())
         return false;
-    // GetMap() ASSERTs when m_currMap is null — never call visibility checks then.
+    // GetMap() ASSERTs when m_currMap is null â€” never call visibility checks then.
     if (!_bot->IsInWorld() || !target->IsInWorld())
         return false;
     if (!_bot->FindMap() || !target->FindMap() || _bot->FindMap() != target->FindMap())
@@ -1285,10 +1287,10 @@ bool PlayerbotAI::ShouldWaitForAttack() const
 {
     if (!_waitForAttack || !_bot)
         return false;
-    // Explicit attack/pull orders never wait — engage immediately.
+    // Explicit attack/pull orders never wait â€” engage immediately.
     if (HasEngageTarget())
         return false;
-    // Tanks never wait — they are the pull.
+    // Tanks never wait â€” they are the pull.
     if (GetCombatRole() == CombatRole::Tank && _tankMode)
         return false;
     // Always fight back if something is hitting us.
@@ -1310,7 +1312,7 @@ bool PlayerbotAI::ShouldFollowPublic() const
         return false;
     if (HasEngageTarget())
         return false;
-    // Never freeze the whole formation for one drinker — thirsty bots park via
+    // Never freeze the whole formation for one drinker â€” thirsty bots park via
     // RestAction alone; everyone else keeps following the master.
     Group* group = _bot->GetGroup();
     if (!group)
@@ -1323,7 +1325,7 @@ bool PlayerbotAI::NeedsRestPublic() const
 {
     if (!_bot)
         return false;
-    // Never report rest need while fighting — self-bot was sitting mid-pull when
+    // Never report rest need while fighting â€” self-bot was sitting mid-pull when
     // mana dipped and IsInCombat alone flickered false between casts.
     if (_bot->IsInCombat() || GroupInCombat() || !_bot->getAttackers().empty())
         return false;
@@ -1332,7 +1334,7 @@ bool PlayerbotAI::NeedsRestPublic() const
     if (_forceRest)
         return true;
 
-    // Finish an in-progress drink even if the master just started moving — the
+    // Finish an in-progress drink even if the master just started moving â€” the
     // next HandleRest tick will stand us up if they keep running. Stand once
     // topped up even if the aura still has time left.
     if (HasFoodOrDrinkAura() || _resting)
@@ -1344,7 +1346,7 @@ bool PlayerbotAI::NeedsRestPublic() const
         return true;
     }
 
-    // Mid-chase: do not park to drink — stay on the leader.
+    // Mid-chase: do not park to drink â€” stay on the leader.
     if (!IsMasterWaitingForRest())
         return false;
 
@@ -1352,7 +1354,7 @@ bool PlayerbotAI::NeedsRestPublic() const
     float const manaPct = ManaPct();
     bool const needHp = hpPct < sPlayerbotMgr->GetRestHealthPct();
     bool const needMana = UsesMana() && manaPct < sPlayerbotMgr->GetRestManaPct();
-    // Only THIS bot's resources — never park because an ally is drinking.
+    // Only THIS bot's resources â€” never park because an ally is drinking.
     return needHp || needMana;
 }
 
@@ -1419,7 +1421,7 @@ void PlayerbotAI::UpdateAI(uint32 diff)
         }
     }
 
-    // Invites / loot rolls / rez accepts must react immediately — they time out
+    // Invites / loot rolls / rez accepts must react immediately â€” they time out
     // (or stall forever for bots) if only handled on the coarse AI interval.
     HandlePendingInvites();
     SyncPartyStrategies();
@@ -1481,6 +1483,9 @@ void PlayerbotAI::UpdateAI(uint32 diff)
         }
     }
 
+    // A vehicle driver uses its own action bar, not the rider's class spells.
+    if(_bot->GetVehicle() && HandleBattleground())return;
+
     // Keep raid/self buffs topped up out of combat when not mid-cast.
     if (!_bot->IsInCombat() && _bot->getAttackers().empty()
         && !IsBusyCasting(_bot)
@@ -1489,14 +1494,14 @@ void PlayerbotAI::UpdateAI(uint32 diff)
 
     if(HandleBattleground())return;
 
-    // Nearby / open-world questing (one step per tick). Skip while drinking —
+    // Nearby / open-world questing (one step per tick). Skip while drinking â€”
     // MovePoint would stand the bot and cancel regen.
     if (!_bot->IsInCombat() && _bot->getAttackers().empty()
         && !NeedsRestPublic() && !_resting && !HasFoodOrDrinkAura() && !_bot->IsSitState()
         && (_quests || _forceQuest) && HandleAutoQuesting())
         return;
 
-    // AC-style Trigger → Action → Queue. MoP rotations run inside the combat action.
+    // AC-style Trigger â†’ Action â†’ Queue. MoP rotations run inside the combat action.
     // Self-walk releases the keys only after a full decision, so a buff cast
     // that returns early above does not cancel a path already in progress.
     _selfWalkClaimed = false;
@@ -1536,14 +1541,14 @@ void PlayerbotAI::UpdateAI(uint32 diff)
         return;
     if (NeedsOocHealPublic() && RunHeal())
         return;
-    // Resurrect only when the fight is fully over — never steal GCDs from heals
+    // Resurrect only when the fight is fully over â€” never steal GCDs from heals
     // or open with a combat battle-rez while the group still needs healing.
     if (!_bot->IsInCombat() && !GroupInCombat() && _bot->getAttackers().empty()
         && HandleResurrect())
         return;
     if (HandleRest())
         return;
-    // +walk never follows or wanders — those would hold the keys forever.
+    // +walk never follows or wanders â€” those would hold the keys forever.
     // Loot, combat positioning, and avoid run above (engine or HandleCombat).
     if (_clientControlled && _walk)
     {
@@ -1687,7 +1692,7 @@ void PlayerbotAI::HandleLfg()
         // MoP: HandleLfgJoinOpcode refuses to call JoinLfg until every member has a
         // party role (Group::RoleCheckAllResponded). That happens *before* any LFG
         // ROLECHECK state exists, so bots must set GetMemberRole from their spec
-        // while simply grouped — not only during an active role check.
+        // while simply grouped â€” not only during an active role check.
         {
             uint32 const memberRole = grp->GetMemberRole(guid);
             uint32 const combatBits = memberRole & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE);
@@ -1731,7 +1736,7 @@ void PlayerbotAI::HandleLfg()
     else
         _lfgRoleResponded = false;
 
-    // Proposals apply to solo queues and party queues alike — do not require a group.
+    // Proposals apply to solo queues and party queues alike â€” do not require a group.
     lfg::LfgState const pstate = sLFGMgr->GetState(guid);
     lfg::LfgState const gstate = grp ? sLFGMgr->GetState(grp->GetGUID()) : lfg::LFG_STATE_NONE;
     bool const inProposal = (pstate == lfg::LFG_STATE_PROPOSAL) || (gstate == lfg::LFG_STATE_PROPOSAL);
@@ -1778,6 +1783,8 @@ bool PlayerbotAI::HandleBattleground()
     {ClearTravelDestination();BotMovement::StopAndIdle(_bot);return true;}
     auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID());
     if(!plan)return true; // World-thread objective snapshot arrives next scan.
+    if(plan->holdPosition || _bot->GetVehicle() || (plan->crossing && !_bot->IsInCombat()))
+    {ClearTravelDestination();return true;} // Boat passengers and siege drivers are handled after the map barrier.
     if(plan->jump || (bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_EY &&
         _bot->GetMotionMaster()->GetCurrentMovementGeneratorType()==EFFECT_MOTION_TYPE &&
         _bot->movespline && !_bot->movespline->Finalized()))
@@ -1853,7 +1860,7 @@ bool PlayerbotAI::HandleBattleground()
 bool PlayerbotAI::HandleCombat()
 {
     // Players cannot Attack() or cast combat spells while mounted (core rejects
-    // both). Dismount as soon as we have a fight — waiting until IsInCombat
+    // both). Dismount as soon as we have a fight â€” waiting until IsInCombat
     // never fires because Attack() fails while mounted.
     bool const needFight = HasEngageTarget()
         || _bot->IsInCombat()
@@ -1887,7 +1894,7 @@ bool PlayerbotAI::HandleCombat()
     {
         if (BotMayMove() && !_stay)
         {
-            // Healers / ranged: hold cast range off the fight — do not trail the master.
+            // Healers / ranged: hold cast range off the fight â€” do not trail the master.
             if (GetCombatRole() == CombatRole::Healer)
             {
                 if (Unit* anchor = SelectHealerCombatAnchor())
@@ -1909,7 +1916,7 @@ bool PlayerbotAI::HandleCombat()
         return true;
 
     // Between pulls: sit/drink with the party instead of chasing the next pack.
-    // Explicit attack/pull orders always engage — don't stall for drinks.
+    // Explicit attack/pull orders always engage â€” don't stall for drinks.
     if (!HasEngageTarget() && !_bot->IsInCombat() && !GroupInCombat() && _food
         && (PartyNeedsRest() || PartyNotAlmostReady()))
         return false;
@@ -1928,7 +1935,7 @@ bool PlayerbotAI::HandleCombat()
             StopResting();
             return true;
         }
-        // Strict heal: stay at cast range from the tank/fight — never formation-follow
+        // Strict heal: stay at cast range from the tank/fight â€” never formation-follow
         // the master mid-combat (that dragged healers through melee).
         if (!_healerDps)
         {
@@ -2028,7 +2035,7 @@ bool PlayerbotAI::HandleCombat()
 
     if (!ranged)
     {
-        // Always open with chase when out of melee — taunt spam must not replace
+        // Always open with chase when out of melee â€” taunt spam must not replace
         // closing the gap (casts stop movement; MoveChase is blocked while casting).
         if (!inMelee && BotMayMove())
         {
@@ -2070,7 +2077,7 @@ bool PlayerbotAI::HandleCombat()
         else
         {
             // Closing: Charge first (Throw only if Charge unavailable). Tanks may
-            // also fire off-GCD Taunt after Charge — never Charge+Throw same tick.
+            // also fire off-GCD Taunt after Charge â€” never Charge+Throw same tick.
             if (!PlayerKeepsMove() && !_bot->HasInArc(static_cast<float>(M_PI), target))
                 _bot->SetInFront(target);
             if (GetCombatRole() == CombatRole::Tank && _tankMode)
@@ -2090,7 +2097,7 @@ bool PlayerbotAI::HandleCombat()
     float const castDist = (AvoidedMovingHazardRecently() && IsUntankedBoss(target)) ? 10.0f : BOT_CAST_DIST;
     bool const inRange = dist <= castDist;
     bool const hasLos = _bot->IsWithinLOSInMap(target);
-    // Treat Auto Shot / wand as background fire — still plant/face between GCDs.
+    // Treat Auto Shot / wand as background fire â€” still plant/face between GCDs.
     bool const casting = _bot->IsNonMeleeSpellCasted(false, false, true)
         || _bot->HasUnitState(UNIT_STATE_CASTING);
 
@@ -2110,7 +2117,7 @@ bool PlayerbotAI::HandleCombat()
         _bot->SendMeleeAttackStop(target);
     }
 
-    // Hunters: Auto Shot only (never Attack — that stutter-cancels autorepeat).
+    // Hunters: Auto Shot only (never Attack â€” that stutter-cancels autorepeat).
     // Pure casters: never weapon-auto; set target and cast.
     // Others on this path shouldn't happen.
     if (IsHunterRanged())
@@ -2119,13 +2126,13 @@ bool PlayerbotAI::HandleCombat()
     }
     else if (IsPureCaster())
     {
-        // Target for spells only — never Attack() (weapon swing / wand).
+        // Target for spells only â€” never Attack() (weapon swing / wand).
         _bot->SetSelection(target->GetGUID());
     }
     else
         _bot->Attack(target, false);
 
-    // Too close for casting: hunters always step out — ranged shots fail in melee.
+    // Too close for casting: hunters always step out â€” ranged shots fail in melee.
     // Other casters only kite when a tank holds the mob in a dungeon.
     if (!casting && (_bot->IsWithinMeleeRange(target) || dist < castDist * 0.40f))
     {
@@ -2142,7 +2149,7 @@ bool PlayerbotAI::HandleCombat()
 
     if (inRange && hasLos)
     {
-        // Never StopMoving / Clear while casting — that interrupts the spell.
+        // Never StopMoving / Clear while casting â€” that interrupts the spell.
         // Also skip if already planted: StopAndIdle every tick pauses Auto Shot.
         // +walk with the keys returned must not cancel a strafe or snap facing.
         if (!PlayerKeepsMove())
@@ -2173,7 +2180,7 @@ bool PlayerbotAI::HandleCombat()
         HunterDebugLog("CombatGate SKIP DoRotation (move to cast range)");
 
     // Too far, or in range but LoS blocked: keep closing until LoS opens.
-    // Parking at cast-range on the wrong side of a corner never clears LoS —
+    // Parking at cast-range on the wrong side of a corner never clears LoS â€”
     // step toward the focus instead of reissuing the same stand-off point.
     {
         float destX, destY, destZ;
@@ -2209,7 +2216,7 @@ bool PlayerbotAI::HandleCombatCastOnly()
             StopResting();
     }
 
-    // Seated / mid-cast OOC: never clear rest or start a rotation — that cancelled
+    // Seated / mid-cast OOC: never clear rest or start a rotation â€” that cancelled
     // clicked food/drink and wiped eat/drink state every AI tick.
     if (!_bot->IsInCombat() && _bot->getAttackers().empty() && !GroupInCombat())
     {
@@ -2275,8 +2282,8 @@ bool PlayerbotAI::HandleCombatCastOnly()
     }
     else
     {
-        // Self-bot assist: one engage path only (Charge → optional Taunt → Throw
-        // if Charge unavailable). Do NOT also call GetPullOpenerSpell — that cast
+        // Self-bot assist: one engage path only (Charge â†’ optional Taunt â†’ Throw
+        // if Charge unavailable). Do NOT also call GetPullOpenerSpell â€” that cast
         // Heroic Throw in the same tick and cancelled Charge via StopMoving.
         if (!_bot->IsWithinMeleeRange(target))
         {
@@ -2301,12 +2308,12 @@ bool PlayerbotAI::HandleCombatCastOnly()
 }
 
 // Target priority (AC Values: pull / tank / rti / dps / current):
-//   1) Tanks: urgent peels (mob on healer/DPS) — beats pull/forced/RTI
+//   1) Tanks: urgent peels (mob on healer/DPS) â€” beats pull/forced/RTI
 //   2) Pull / forced command target
 //   3) Tanks: hold pack / remaining peels
 //   4) DPS assist: main tank's victim (before own-attacker peels / least-HP)
 //   5) Own attackers
-//   6) Group combat: RTI mark → dps assist → tank victim fallback
+//   6) Group combat: RTI mark â†’ dps assist â†’ tank victim fallback
 //   7) Grind (explicit) / self-bot selected unit
 Unit* PlayerbotAI::SelectTarget()
 {
@@ -2371,7 +2378,7 @@ Unit* PlayerbotAI::SelectTarget()
     for (Unit* attacker : _bot->getAttackers())
         if (attacker && attacker->IsAlive() && _bot->IsValidAttackTarget(attacker))
         {
-            _holdAssist = false; // got aggro — fight back
+            _holdAssist = false; // got aggro â€” fight back
             _targets.SetCurrentTarget(attacker);
             return attacker;
         }
@@ -2435,7 +2442,7 @@ Unit* PlayerbotAI::SelectTarget()
     }
 
     // Self-bot: use the player's current hostile selection.
-    // +walk does not pull just because a nameplate is targeted out of combat —
+    // +walk does not pull just because a nameplate is targeted out of combat â€”
     // that would take the keys whenever they click a mob. `attack` still forces
     // a target. In combat, selection is the last resort after peel / assist.
     if (_clientControlled)
@@ -2624,7 +2631,7 @@ bool PlayerbotAI::IsHunterRanged() const
 
 bool PlayerbotAI::IsPureCaster() const
 {
-    // Weapon swings / Attack() are useless — only cast spells.
+    // Weapon swings / Attack() are useless â€” only cast spells.
     if (!_bot || IsHunterRanged() || IsMeleeHealerDps())
         return false;
     return IsRangedClass() || GetCombatRole() == CombatRole::Healer;
@@ -2774,7 +2781,7 @@ uint32 PlayerbotAI::GetFillerSpell() const
     {
         case CLASS_PALADIN: return 35395; // Crusader Strike
         case CLASS_HUNTER:
-            // Prefer Steady when Arcane is unaffordable — otherwise filler idles.
+            // Prefer Steady when Arcane is unaffordable â€” otherwise filler idles.
             if (_bot->GetPower(POWER_FOCUS) < 30 && _bot->HasSpell(56641))
                 return 56641; // Steady Shot
             if (_bot->HasSpell(77767))
@@ -2839,7 +2846,7 @@ void PlayerbotAI::StopHunterAutoShot()
     _bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL, false, true);
 }
 
-// Arm Auto Shot once per target. Core autorepeat keeps it firing — do not
+// Arm Auto Shot once per target. Core autorepeat keeps it firing â€” do not
 // re-cast every tick and do not gate the GCD rotation on this.
 void PlayerbotAI::StartHunterAutoShot(Unit* target)
 {
@@ -2866,7 +2873,7 @@ void PlayerbotAI::StartHunterAutoShot(Unit* target)
         HunterDebugLog(std::string("AutoShot REARM wrong channel ") + BuildHunterStateSnapshot(target));
     }
 
-    // Lost the channel — allow re-arm.
+    // Lost the channel â€” allow re-arm.
     if (_autoShotGuid == target->GetGUID())
         _autoShotGuid = 0;
 
@@ -2961,8 +2968,8 @@ void PlayerbotAI::DoRotation(Unit* target)
         BotMovement::StopAndIdle(_bot);
 
     // Hunter: Auto Shot stays armed. GCD shots only:
-    //   focus >= 30 → Arcane Shot (30 focus)
-    //   else         → Steady Shot (builder)
+    //   focus >= 30 â†’ Arcane Shot (30 focus)
+    //   else         â†’ Steady Shot (builder)
     if (IsHunterRanged())
     {
         if (!_bot->HasSpell(3044))
@@ -3015,7 +3022,7 @@ void PlayerbotAI::DoRotation(Unit* target)
                 return;
         }
 
-        // Focus high but Arcane failed — still try Steady rather than idle.
+        // Focus high but Arcane failed â€” still try Steady rather than idle.
         if (focus >= 30)
         {
             HunterDebugLog("TRY Steady fallback after Arcane fail");
@@ -3057,7 +3064,7 @@ bool PlayerbotAI::ShouldThrottleThreat(Unit* target) const
 {
     if (!_threat || !_bot || !target)
         return false;
-    // Self-bot: the player is steering — never freeze their swing/rotation.
+    // Self-bot: the player is steering â€” never freeze their swing/rotation.
     if (_clientControlled)
         return false;
     if (GetCombatRole() == CombatRole::Tank && _tankMode)
@@ -3117,7 +3124,7 @@ bool PlayerbotAI::TryAcceptResurrect()
 {
     if (!_bot || _bot->IsAlive())
         return false;
-    // Real self-bots see the rez popup on their client — leave the click to them.
+    // Real self-bots see the rez popup on their client â€” leave the click to them.
     if (_clientControlled)
         return false;
     if (!_bot->IsRessurectRequested())
@@ -3140,12 +3147,12 @@ bool PlayerbotAI::TryAcceptResurrect()
 bool PlayerbotAI::HandleResurrect()
 {
     // Mid cast-bar (Steady, Flash Heal, etc.): do not start a rez, but return
-    // false so combat/movement still run — they already wait on PREPARING.
+    // false so combat/movement still run â€” they already wait on PREPARING.
     // Returning true here froze hunters for the whole Steady cast.
     if (IsBusyCasting(_bot))
         return false;
 
-    // Never rez in combat — keep heals / DPS on the living group first.
+    // Never rez in combat â€” keep heals / DPS on the living group first.
     if (_bot->IsInCombat() || GroupInCombat() || !_bot->getAttackers().empty())
         return false;
 
@@ -3189,7 +3196,7 @@ bool PlayerbotAI::HandleHealing(float belowPct)
         ? (100.0f * float(ally->GetHealth()) / float(ally->GetMaxHealth())) : 100.0f;
     bool const urgent = allyPct < 40.0f;
 
-    // When someone is dying, skip buffs / utility — they ate the GCD every tick.
+    // When someone is dying, skip buffs / utility â€” they ate the GCD every tick.
     if (!urgent)
     {
         if (BotRotation::TryMaintainBuffs(_bot))
@@ -3245,7 +3252,7 @@ bool PlayerbotAI::HandleHealing(float belowPct)
     if (BotRotation::CastHealSpell(_bot, ally, healId))
         return true;
 
-    // Selected cast failed to start — try the class filler heal once.
+    // Selected cast failed to start â€” try the class filler heal once.
     uint32 const filler = GetHealSpell();
     if (filler && filler != healId && BotRotation::CanTryCast(_bot, filler)
         && BotRotation::CastHealSpell(_bot, ally, filler))
@@ -3306,7 +3313,7 @@ Unit* PlayerbotAI::SelectTankTarget()
         if (victim && victim != _bot)
             score += 1000 + memberPriority * 100;
         else if (victim == _bot)
-            score += 100; // already on us — still a candidate for multi-target
+            score += 100; // already on us â€” still a candidate for multi-target
         else
             score += 50;
 
@@ -3398,7 +3405,7 @@ bool PlayerbotAI::IsUrgentTankPeel(Unit* target) const
     Group* group = _bot->GetGroup();
     if (!group || !group->IsMember(ally->GetGUID()))
         return false;
-    // Do not treat "on another tank" as urgent — hold the pack instead.
+    // Do not treat "on another tank" as urgent â€” hold the pack instead.
     return ScoreTankPeelMember(ally) > 0;
 }
 
@@ -3421,7 +3428,7 @@ bool PlayerbotAI::TryWarriorGapClose(Unit* target)
         return BotRotation::CastSpell(_bot, target, id);
     };
 
-    // 1) Charge — primary pull / engage. Never follow with Throw this tick.
+    // 1) Charge â€” primary pull / engage. Never follow with Throw this tick.
     if (trySpell(100, 8.0f, 25.0f))
     {
         ArmPullPackAoeIfNeeded(target);
@@ -3441,7 +3448,7 @@ bool PlayerbotAI::TryWarriorGapClose(Unit* target)
         return false; // Charge should have fired; do not Throw over it.
     if (trySpell(57755, 0.0f, 30.0f))
     {
-        // Thrown into a pack — still want TC once we close.
+        // Thrown into a pack â€” still want TC once we close.
         ArmPullPackAoeIfNeeded(target);
         return true;
     }
@@ -3482,7 +3489,7 @@ uint32 PlayerbotAI::GetPullPackAoeSpell() const
     if (!_bot)
         return 0;
 
-    // Prefer instant pack threat on landing — Thunder Clap before Shockwave.
+    // Prefer instant pack threat on landing â€” Thunder Clap before Shockwave.
     uint32 candidates[3] = { 0, 0, 0 };
     switch (_bot->getClass())
     {
@@ -3592,7 +3599,7 @@ bool PlayerbotAI::DoTankExtras(Unit* target, bool closing)
         // Taunt can ride with Charge (no GCD / no StopMoving).
         if (GetCombatRole() == CombatRole::Tank && _tankMode)
             TryTankTaunt(target);
-        return false; // Charge/taunt — rotation still blocked while closing
+        return false; // Charge/taunt â€” rotation still blocked while closing
     }
 
     // First GCD after landing in a pack: Thunder Clap (etc.) before peels/rotation.
@@ -3603,7 +3610,7 @@ bool PlayerbotAI::DoTankExtras(Unit* target, bool closing)
     if (GetCombatRole() == CombatRole::Tank && _tankMode)
         TryTankTaunt(target);
 
-    // AoE threat only when something in the pack is not on us — never spam
+    // AoE threat only when something in the pack is not on us â€” never spam
     // Thunder Clap every GCD (that starved Shield Slam / Revenge / Devastate).
     if (BotRotation::CountNearbyEnemies(_bot, 10.0f) < 2)
         return false;
@@ -3791,7 +3798,7 @@ Unit* PlayerbotAI::SelectAssistTankTarget()
 
 Unit* PlayerbotAI::SelectLowestHpGroupEnemy()
 {
-    // Alias of SelectGroupThreatTarget — kept separate so SelectTarget's priority
+    // Alias of SelectGroupThreatTarget â€” kept separate so SelectTarget's priority
     // list stays readable if we later weight them differently.
     return SelectGroupThreatTarget();
 }
@@ -3899,7 +3906,7 @@ void PlayerbotAI::HoldRangedCombatPosition(Unit* focus, float maxRange)
     float const dist = _bot->GetDistance(focus);
     bool const hasLos = _bot->IsWithinLOSInMap(focus);
 
-    // Too close — step out only when dungeon kiting is enabled.
+    // Too close â€” step out only when dungeon kiting is enabled.
     if (_bot->IsWithinMeleeRange(focus) || dist < maxRange * 0.40f)
     {
         if (WantsRangedKiting() && TryCombatFlee(focus))
@@ -4027,7 +4034,7 @@ uint32 PlayerbotAI::GetHealSpell() const
     else if (_bot->GetMaxHealth())
         lowestPct = 100.0f * float(_bot->GetHealth()) / float(_bot->GetMaxHealth());
 
-    // Fallback only — prefer SelectNextHeal. No big heals above ~65%.
+    // Fallback only â€” prefer SelectNextHeal. No big heals above ~65%.
     bool const urgent = lowestPct < 40.0f;
     bool const big = lowestPct < 65.0f;
     bool const topOff = lowestPct < 85.0f;
@@ -4132,7 +4139,7 @@ uint32 PlayerbotAI::GetPullOpenerSpell(Unit* target) const
         default:
             break;
     }
-    // Non-warrior pull fallback only — never bundle taunt into warrior Charge/Throw.
+    // Non-warrior pull fallback only â€” never bundle taunt into warrior Charge/Throw.
     return GetTauntSpell();
 }
 
@@ -4277,7 +4284,7 @@ bool PlayerbotAI::HandlePullSequence()
                 EndPullSequence(true);
                 return true;
             }
-            // Still closing — keep pull active until Charge/Throw lands or melee.
+            // Still closing â€” keep pull active until Charge/Throw lands or melee.
             if (!_bot->IsWithinMeleeRange(target))
                 return true;
             EndPullSequence(true);
@@ -4297,7 +4304,7 @@ bool PlayerbotAI::HandlePullSequence()
             }
         }
 
-        // No opener available — engage melee / normal combat.
+        // No opener available â€” engage melee / normal combat.
         EndPullSequence(true);
         return false;
     }
@@ -4901,7 +4908,7 @@ bool PlayerbotAI::HandleLoot()
         }
 
         // In range: open loot (starts group rolls), take free loot that fits.
-        // Never StoreLootItem on roll-blocked slots — that calls SendLootRelease
+        // Never StoreLootItem on roll-blocked slots â€” that calls SendLootRelease
         // and aborts Need/Greed.
         uint64 const corpseGuid = corpse->GetGUID();
         _bot->SendLoot(corpseGuid, LootType::LOOT_CORPSE);
@@ -5342,7 +5349,7 @@ void PlayerbotAI::HandleFollow()
     _wanderTimer = 0;
 
     // Mid-loot path: do not overwrite POINT motion with MoveFollow (that causes
-    // the loot↔follow thrash when a corpse is still in seek range).
+    // the lootâ†”follow thrash when a corpse is still in seek range).
     if (_lootGuid)
         return;
 
@@ -5368,7 +5375,7 @@ void PlayerbotAI::HandleFollow()
     // Keep MoP phase sets aligned so the master can see the bot without GM mode.
     SyncPhaseWithMaster(leader);
 
-    // Mirror the master's mount before follow moves — remount must not lose to
+    // Mirror the master's mount before follow moves â€” remount must not lose to
     // a ground MovePoint that runs first and cancels the cast.
     SyncMountWithMaster();
 
@@ -5398,7 +5405,7 @@ void PlayerbotAI::HandleFollow()
         float const xyDist = _bot->GetDistance2d(leader);
         float const zDelta = leader->GetPositionZ() - _bot->GetPositionZ();
 
-        // Far below / away — snap into the air near the master (follow can't climb).
+        // Far below / away â€” snap into the air near the master (follow can't climb).
         if (xyDist > BOT_TELEPORT_DIST * 0.5f || std::fabs(zDelta) > 60.0f)
         {
             _bot->NearTeleportTo(slotX, slotY, slotZ, leader->GetOrientation());
@@ -5424,7 +5431,7 @@ void PlayerbotAI::HandleFollow()
         return;
     }
 
-    // Master is ground-running (including on a flyer) — strip fly flags and use
+    // Master is ground-running (including on a flyer) â€” strip fly flags and use
     // the mount's ground SpeedModSpell so bots are not stuck at walk speed.
     SetBotFlyingMovement(false);
     if (_bot->IsMounted() || _bot->HasAuraType(SPELL_AURA_MOUNTED))
@@ -5438,8 +5445,8 @@ void PlayerbotAI::HandleFollow()
         ? _bot->GetDistance(slotX, slotY, slotZ)
         : dist;
 
-    // Prefer continuous MoveFollow while the master is moving — parking then
-    // re-issuing short MovePoints looked like walk→run→snail crawl in LFG.
+    // Prefer continuous MoveFollow while the master is moving â€” parking then
+    // re-issuing short MovePoints looked like walkâ†’runâ†’snail crawl in LFG.
     // MovePoint only when clipped into geometry (Follow can slide into walls).
     bool const masterMoving = leader->isMoving();
     bool const badlyOff = BotMovement::IsBadlyOffGround(_bot);
@@ -5463,7 +5470,7 @@ void PlayerbotAI::HandleFollow()
     }
     else
     {
-        // Master stopped and we are in formation — park.
+        // Master stopped and we are in formation â€” park.
         BotMovement::StopAndIdle(_bot);
         BotMovement::ClearDeadSelection(_bot);
     }
@@ -5865,7 +5872,7 @@ bool PlayerbotAI::QuestgiverHasUsefulWork(Creature const* npc) const
     }
 
     // QUESTGIVER flag with no relations (e.g. Verner Osgood 415) or nothing
-    // this bot can use right now — do not path to them.
+    // this bot can use right now â€” do not path to them.
     return false;
 }
 
@@ -6039,7 +6046,7 @@ bool PlayerbotAI::MountCapabilityIsFlight(MountCapabilityEntry const* cap)
                 || speedInfo->HasAura(SPELL_AURA_MOD_FLIGHT_SPEED_NOT_STACK)
                 || speedInfo->HasAura(SPELL_AURA_MOD_INCREASE_FLIGHT_SPEED))
                 return true;
-            // Explicit ground speed aura — not flight, even if flags are mixed.
+            // Explicit ground speed aura â€” not flight, even if flags are mixed.
             if (speedInfo->HasAura(SPELL_AURA_MOD_INCREASE_MOUNTED_SPEED)
                 || speedInfo->HasAura(SPELL_AURA_MOD_MOUNTED_SPEED_ALWAYS)
                 || speedInfo->HasAura(SPELL_AURA_MOD_MOUNTED_SPEED_NOT_STACK))
@@ -6075,7 +6082,7 @@ MountCapabilityEntry const* PlayerbotAI::FindBotMountCapability(Player const* bo
         if (!preferFlight && !cap->SpeedModSpell)
             continue;
 
-        // Soft gates only — bots mirror the master and often lack cold-weather /
+        // Soft gates only â€” bots mirror the master and often lack cold-weather /
         // license spells that GetMountCapability() would require.
         if (cap->RequiredMap != -1 && int32(bot->GetMapId()) != cap->RequiredMap)
             continue;
@@ -6105,7 +6112,7 @@ bool PlayerbotAI::IsMasterAirborne(Unit const* master)
     if (!master || !master->GetMap())
         return false;
 
-    // Only trust height — flyable zones keep FLYING while ground-running on a flyer.
+    // Only trust height â€” flyable zones keep FLYING while ground-running on a flyer.
     // Search only a few yards down so bridges/roofs are not treated as mid-air.
     float const x = master->GetPositionX();
     float const y = master->GetPositionY();
@@ -6189,11 +6196,11 @@ bool PlayerbotAI::EnsureGroundMountCapability()
     if (!_bot || (!_bot->IsMounted() && !_bot->HasAuraType(SPELL_AURA_MOUNTED)))
         return false;
 
-    // Only strip flight movement flags — do not touch SpeedModSpell auras until
+    // Only strip flight movement flags â€” do not touch SpeedModSpell auras until
     // we have a ground replacement ready (avoids aura churn / remount thrash).
     SetBotFlyingMovement(false);
 
-    // Already have ground mount speed — just refresh run speed.
+    // Already have ground mount speed â€” just refresh run speed.
     if (_bot->HasAuraType(SPELL_AURA_MOD_INCREASE_MOUNTED_SPEED)
         || _bot->HasAuraType(SPELL_AURA_MOD_MOUNTED_SPEED_ALWAYS)
         || _bot->HasAuraType(SPELL_AURA_MOD_MOUNTED_SPEED_NOT_STACK))
@@ -6228,7 +6235,7 @@ bool PlayerbotAI::EnsureGroundMountCapability()
         }
         else
         {
-            // No prior capability amount — clear flight speed before applying ground.
+            // No prior capability amount â€” clear flight speed before applying ground.
             _bot->RemoveAurasByType(SPELL_AURA_MOD_INCREASE_MOUNTED_FLIGHT_SPEED);
             _bot->RemoveAurasByType(SPELL_AURA_FLY);
         }
@@ -6275,7 +6282,7 @@ void PlayerbotAI::SetBotFlyingMovement(bool enable)
         if (already)
             return;
 
-        // Same three flags AC playerbots use — nothing fancier.
+        // Same three flags AC playerbots use â€” nothing fancier.
         if (!_bot->HasUnitMovementFlag(MOVEMENTFLAG_CAN_FLY))
             _bot->SetCanFly(true);
         if (!_bot->IsLevitating())
@@ -6299,7 +6306,7 @@ void PlayerbotAI::SetBotFlyingMovement(bool enable)
                 | MOVEMENTFLAG_DESCENDING | MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_HOVER);
         if (_bot->IsLevitating())
             _bot->SetDisableGravity(false);
-        // Always clear CAN_FLY when grounding — keeping it (because of a flight
+        // Always clear CAN_FLY when grounding â€” keeping it (because of a flight
         // SpeedModSpell aura) is what left bots hovering 2yd up on flyers.
         if (_bot->HasUnitMovementFlag(MOVEMENTFLAG_CAN_FLY))
             _bot->SetCanFly(false);
@@ -6328,7 +6335,7 @@ PlayerbotAI::BotMountKind PlayerbotAI::ClassifyUnitMount(Unit const* unit)
         return BotMountKind::None;
 
     // Prefer the MOUNTED spell / mount-type capabilities. Live SpeedModSpell auras
-    // flip between ground and flight while grounded on a flyer — using them for
+    // flip between ground and flight while grounded on a flyer â€” using them for
     // family checks caused mount/dismount thrash every AI tick.
     BotMountKind best = BotMountKind::None;
     Unit::AuraEffectList const& mounts = unit->GetAuraEffectsByType(SPELL_AURA_MOUNTED);
@@ -6363,7 +6370,7 @@ bool PlayerbotAI::TryMount(BotMountKind preferred)
         return false;
     if(auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID()))
         if(plan->carrying)return false;
-    // Stale mount flag without aura blocks every remount — force clean first.
+    // Stale mount flag without aura blocks every remount â€” force clean first.
     if (_bot->IsMounted() && !_bot->HasAuraType(SPELL_AURA_MOUNTED))
         _bot->Dismount();
     if (_bot->IsMounted() || _bot->HasAuraType(SPELL_AURA_MOUNTED))
@@ -6455,7 +6462,7 @@ void PlayerbotAI::SyncMountWithMaster()
     BotMountKind const masterKind = ClassifyUnitMount(leader);
     if (masterKind == BotMountKind::None)
     {
-        // Master on foot — stay on foot (formation / town).
+        // Master on foot â€” stay on foot (formation / town).
         TryDismount();
         return;
     }
@@ -6473,7 +6480,7 @@ void PlayerbotAI::SyncMountWithMaster()
         bool const masterFly = masterKind >= BotMountKind::Flying;
         bool const myFly = mine >= BotMountKind::Flying;
         // Same mount family (flyer vs ground mount spell). Do not remount when we
-        // only swapped SpeedModSpell ground↔flight while staying on the same mount.
+        // only swapped SpeedModSpell groundâ†”flight while staying on the same mount.
         if (masterFly == myFly)
         {
             if (myFly && IsMasterAirborne(leader))
@@ -6482,7 +6489,7 @@ void PlayerbotAI::SyncMountWithMaster()
                 EnsureGroundMountCapability();
             return;
         }
-        // Wrong mount type — swap.
+        // Wrong mount type â€” swap.
         TryDismount();
     }
 
@@ -6554,7 +6561,7 @@ bool PlayerbotAI::HandleQuestNpcs()
                 }
             }
             // Menu shows something for this bot even if we couldn't act yet
-            // (e.g. full log) — don't blacklist permanently this tick.
+            // (e.g. full log) â€” don't blacklist permanently this tick.
             useful = true;
         }
 
@@ -6620,11 +6627,11 @@ bool PlayerbotAI::TryGossipForVendorOrQuest(Creature* npc, bool wantVendor, bool
     if (!_bot || !npc || !_bot->PlayerTalkClass)
         return false;
 
-    // Never open trainer menus — bots learn spells via InitializeBot.
+    // Never open trainer menus â€” bots learn spells via InitializeBot.
     if (npc->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_TRAINER))
         return false;
 
-    // Already has the needed npcflag — no gossip hop required.
+    // Already has the needed npcflag â€” no gossip hop required.
     if (wantVendor && npc->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_VENDOR))
         return false;
     if (wantQuest && npc->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER))
@@ -6699,7 +6706,7 @@ bool PlayerbotAI::TravelToQuestObjective()
     if (!_bot || HasTravelDestination())
         return false;
 
-    // Objective already in combat/hunt range — let SelectTarget pull it.
+    // Objective already in combat/hunt range â€” let SelectTarget pull it.
     if (SelectQuestObjectiveTarget())
         return false;
 
@@ -6737,7 +6744,7 @@ bool PlayerbotAI::TravelToQuestObjective()
 
             if (bestD2 >= 0.0f)
             {
-                // Already in the hunt area — let combat/wander search locally.
+                // Already in the hunt area â€” let combat/wander search locally.
                 if (bestD2 <= BOT_QUEST_HUNT_RADIUS * BOT_QUEST_HUNT_RADIUS)
                     return false;
                 return SetTravelDestination(_bot->GetMapId(), nearest.x, nearest.y, nearest.z);
@@ -6764,11 +6771,11 @@ bool PlayerbotAI::HandleAutoQuesting()
     if (HasEngageTarget())
         return false;
 
-    // Do not path to quests/vendors while drinking — MovePoint stands us up.
+    // Do not path to quests/vendors while drinking â€” MovePoint stands us up.
     if (NeedsRestPublic() || _resting || HasFoodOrDrinkAura() || _bot->IsSitState())
         return false;
 
-    // Bag pressure → vendor hub before questing.
+    // Bag pressure â†’ vendor hub before questing.
     if (CountFreeBagSlots() < 3)
     {
         if (!FindNearbyVendor() && TravelToVendorHub(false))
@@ -6877,7 +6884,7 @@ void PlayerbotAI::ReportClassSpells(Player* from)
         if (!classFamily && !fromSpec)
             continue;
 
-        // Skip talent ranks — too noisy; init applies those separately.
+        // Skip talent ranks â€” too noisy; init applies those separately.
         if (GetTalentSpellCost(spellId) > 0)
             continue;
 
@@ -6954,12 +6961,12 @@ void PlayerbotAI::ReportClassSpells(Player* from)
     }
     header << _bot->GetName() << " L" << uint32(_bot->getLevel()) << ' '
            << classLabel << ' ' << specLabel
-           << " — " << known.size() << " class/spec spells:";
+           << " â€” " << known.size() << " class/spec spells:";
     ReplyTo(from, header.str());
 
     if (known.empty())
     {
-        ReplyTo(from, "(none known — re-run .playerbots init)");
+        ReplyTo(from, "(none known â€” re-run .playerbots init)");
         return;
     }
 
@@ -7033,7 +7040,7 @@ void PlayerbotAI::StopResting()
     _resting = false;
     if (!_bot)
         return;
-    // Drop food/drink before standing — leftover OBS_MOD_POWER refreshment ticks
+    // Drop food/drink before standing â€” leftover OBS_MOD_POWER refreshment ticks
     // were spiking displayed mana toward 100% while already in combat.
     CancelRestConsumables();
     if (_bot->getStandState() != UNIT_STAND_STATE_STAND)
@@ -7050,7 +7057,7 @@ bool PlayerbotAI::MemberHasFoodOrDrinkAura(Player const* player)
     if (!player)
         return false;
 
-    // Explicit refreshment aura IDs (do not require NOT_SEATED — some MoP
+    // Explicit refreshment aura IDs (do not require NOT_SEATED â€” some MoP
     // wrappers omit that flag and we must not re-cast every AI tick).
     if (player->HasAura(BOT_REFRESHMENT_SPELL)
         || HasAnyRestAura(player, BotFoodTiers)
@@ -7084,7 +7091,7 @@ void PlayerbotAI::CancelRestConsumables()
     if (!_bot)
         return;
     // Only interrupt while seated (food/drink cast). StopResting() runs every
-    // combat tick — interrupting here was canceling Lightning Bolt / heals after
+    // combat tick â€” interrupting here was canceling Lightning Bolt / heals after
     // ~1s and also canceling the player's own casts in self-bot mode.
     if (_bot->IsSitState() && _bot->IsNonMeleeSpellCasted(false))
         _bot->InterruptNonMeleeSpells(false);
@@ -7098,7 +7105,7 @@ bool PlayerbotAI::CastRefreshmentSpell()
 {
     if (!_bot || _bot->IsInCombat())
         return false;
-    // Already eating/drinking — never re-cast (re-casts stacked regen auras and
+    // Already eating/drinking â€” never re-cast (re-casts stacked regen auras and
     // dumped mana to 100% in one pulse, then HandleRest stood us up).
     if (_bot->IsNonMeleeSpellCasted(false) || HasFoodOrDrinkAura())
         return true;
@@ -7134,7 +7141,7 @@ bool PlayerbotAI::CastRefreshmentSpell()
 void PlayerbotAI::ApplyDirectRestRegen()
 {
     // Disabled: SetHealth/SetPower every AI tick fights food/drink aura ticks and
-    // causes the mana bar to flash 100% ↔ real value (self-bot and socket bots).
+    // causes the mana bar to flash 100% â†” real value (self-bot and socket bots).
     // Recovery is spell-based only (CastRefreshmentSpell / 128701).
 }
 
@@ -7193,7 +7200,7 @@ bool PlayerbotAI::PartyNotAlmostReady() const
             return false;
         if (!_bot->IsInMap(member) || !_bot->IsWithinDistInMap(member, 50.0f))
             return false;
-        // Aura alone is not "not ready" — bots stand at ~98% even if the buff
+        // Aura alone is not "not ready" â€” bots stand at ~98% even if the buff
         // still has duration. Only wait on allies who still need resources.
         if (MemberHasFoodOrDrinkAura(member))
         {
@@ -7248,7 +7255,7 @@ bool PlayerbotAI::IsMasterWaitingForRest() const
 
     Group* group = _bot->GetGroup();
     if (!group)
-        return true; // solo — drink whenever low
+        return true; // solo â€” drink whenever low
 
     uint64 const leaderGuid = group->GetLeaderGUID();
     if (!leaderGuid || leaderGuid == _bot->GetGUID())
@@ -7260,7 +7267,7 @@ bool PlayerbotAI::IsMasterWaitingForRest() const
     if (!_bot->IsInMap(leader))
         return false;
 
-    // Master is traveling — keep following; drink at the next stop.
+    // Master is traveling â€” keep following; drink at the next stop.
     if (leader->isMoving())
         return false;
 
@@ -7277,7 +7284,7 @@ bool PlayerbotAI::IsMasterWaitingForRest() const
     if (slotDist > SLOT_READY_DIST)
         return false;
 
-    // Still sprinting into the slot — finish the move, then drink.
+    // Still sprinting into the slot â€” finish the move, then drink.
     if (!_bot->IsStopped() && slotDist > 1.25f)
         return false;
 
@@ -7301,7 +7308,7 @@ bool PlayerbotAI::StartRefreshment()
             _bot->AttackStop();
     }
 
-    // Already eating/drinking — keep seated for the aura.
+    // Already eating/drinking â€” keep seated for the aura.
     if (_bot->IsNonMeleeSpellCasted(false) || HasFoodOrDrinkAura())
     {
         if (_bot->getStandState() != UNIT_STAND_STATE_SIT)
@@ -7336,9 +7343,9 @@ bool PlayerbotAI::HandleRest()
         return false;
     }
 
-    // Not at the follow slot yet (or master is moving) — let Follow run.
+    // Not at the follow slot yet (or master is moving) â€” let Follow run.
     // Do not cancel an in-progress drink for brief master fidgets; only stand
-    // up when we are not already regenerating — or when already topped up.
+    // up when we are not already regenerating â€” or when already topped up.
     if (!_forceRest && !IsMasterWaitingForRest())
     {
         float const earlyHp = HealthPct();
@@ -7375,7 +7382,7 @@ bool PlayerbotAI::HandleRest()
     if (!shouldRest)
         return false;
 
-    // Fully topped up — stand immediately even if the food/drink aura still has
+    // Fully topped up â€” stand immediately even if the food/drink aura still has
     // duration left (previously waited for the aura to expire).
     if (nearlyFull && !_forceRest)
     {
@@ -7567,7 +7574,7 @@ bool PlayerbotAI::HandleChatCommand(Player* from, std::string const& text, bool 
             ack(msg.c_str());
         }
         else
-            ack("Combat debug ON — saying casts in chat.");
+            ack("Combat debug ON â€” saying casts in chat.");
         return true;
     }
     if (cmd == "debug off")
@@ -7884,7 +7891,7 @@ bool PlayerbotAI::HandleChatCommand(Player* from, std::string const& text, bool 
     {
         if (_bot->IsInCombat())
         {
-            ack("In combat — cannot change gear.");
+            ack("In combat â€” cannot change gear.");
             return true;
         }
         std::vector<std::string> equipped;
@@ -7905,7 +7912,7 @@ bool PlayerbotAI::HandleChatCommand(Player* from, std::string const& text, bool 
     {
         if (_bot->IsInCombat())
         {
-            ack("In combat — cannot eat/drink.");
+            ack("In combat â€” cannot eat/drink.");
             return true;
         }
         _forceRest = true;
@@ -8116,7 +8123,7 @@ void PlayerbotAI::SyncPhaseWithMaster(Unit* master)
     Player* viewer = master->ToPlayer();
 
     // Alive-player ghost visibility. If these flags are wrong, CanSeeOrDetect
-    // falls into the "need IsGroupVisibleFor" branch — invite appears to "fix"
+    // falls into the "need IsGroupVisibleFor" branch â€” invite appears to "fix"
     // visibility even when phases already match.
     bool const ghostVisibilityChanged =
         _bot->m_serverSideVisibility.GetValue(SERVERSIDE_VISIBILITY_GHOST) != (GHOST_VISIBILITY_ALIVE | GHOST_VISIBILITY_GHOST)
@@ -8193,7 +8200,7 @@ void PlayerbotAI::EnsureVisiblePhases()
 
     if (!source)
     {
-        // Same-map nearest real player (no short range cap — grouped bots already
+        // Same-map nearest real player (no short range cap â€” grouped bots already
         // synced at any distance; ungrouped .summon / world bots need that too).
         float bestDist = std::numeric_limits<float>::max();
         // Published by the world thread between map-update passes. The list
@@ -8264,7 +8271,7 @@ bool PlayerbotAI::TeleportToPlayer(Player* master)
 
     if (_bot->GetSession() && _bot->GetSession()->IsBot())
         _bot->GetSession()->FinalizeBotTeleport();
-    // FinalizeBotTeleport → UpdateZone → UpdateAreaPhase uses the bot's own
+    // FinalizeBotTeleport â†’ UpdateZone â†’ UpdateAreaPhase uses the bot's own
     // quest/aura conditions, which often diverge from the master's MoP phases.
     SyncPhaseWithMaster(master);
 
