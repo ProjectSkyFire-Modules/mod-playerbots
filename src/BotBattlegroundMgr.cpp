@@ -206,7 +206,8 @@ void BotBattlegroundMgr::Update(uint32 diff)
     for(auto const& entry:_matches)
         if(Player* bot=ObjectAccessor::FindPlayer(entry.first))
             if(bot->IsAlive() && !bot->IsBeingTeleported() && bot->GetBattleground() &&
-                bot->GetBattleground()->GetStatus()==STATUS_IN_PROGRESS)
+                (bot->GetBattleground()->GetStatus()==STATUS_WAIT_JOIN ||
+                 bot->GetBattleground()->GetStatus()==STATUS_IN_PROGRESS))
             {
                 auto plan=BotBattlegroundObjectives::Build(bot);
                 if(BotBattlegroundObjectives::Interact(bot,plan))plan=BotBattlegroundObjectives::Build(bot);

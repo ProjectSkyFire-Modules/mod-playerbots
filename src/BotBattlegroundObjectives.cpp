@@ -6,6 +6,8 @@
 #include "Battleground.h"
 #include "Battlegrounds/Zones/BattlegroundWS.h"
 #include "Battlegrounds/Zones/BattlegroundTP.h"
+#include "Battlegrounds/Zones/BattlegroundAB.h"
+#include "Battlegrounds/Zones/BattlegroundBFG.h"
 #include "DBCStores.h"
 #include "GameObject.h"
 #include "Map.h"
@@ -13,6 +15,8 @@
 #include "Opcodes.h"
 #include "Player.h"
 #include "SpellAuraDefines.h"
+#include "SpellMgr.h"
+#include "SpellInfo.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
 #include <cmath>
@@ -23,6 +27,78 @@ namespace
     void Position(Plan& plan,WorldObject const* object)
     {
         if(object){plan.x=object->GetPositionX();plan.y=object->GetPositionY();plan.z=object->GetPositionZ();}
+    }
+    Plan PreparationPlan(Player* bot,Battleground* bg)
+    {
+        Plan plan;plan.objective=Objective::Prepare;plan.radius=1.5f;
+        float orientation;
+        bg->GetTeamStartLoc(bot->GetBGTeam(),plan.x,plan.y,plan.z,orientation);
+        unsigned const side=bot->GetBGTeam()==ALLIANCE?0:1;
+        float const* gate=nullptr;
+        if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_AB)
+            gate=BG_AB_DoorPositions[side];
+        else if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_BFG)
+            gate=GILNEAS_BG_DoorPositions[side*2];
+        if(!gate)return plan;
+        unsigned slot=0;
+        for(auto const& entry:bg->GetPlayers())
+        {
+            if(entry.first==bot->GetGUID())break;
+            Player* teammate=ObjectAccessor::FindPlayer(entry.first);
+            if(teammate && teammate->GetBGTeam()==bot->GetBGTeam() &&
+                teammate->GetSession() && teammate->GetSession()->IsBot())++slot;
+        }
+        RallyPoint const rally=GateRallyPoint(plan.x,plan.y,gate[0],gate[1],slot);
+        plan.x=rally.x;plan.y=rally.y;plan.z=gate[2];
+        bot->UpdateAllowedPositionZ(plan.x,plan.y,plan.z);
+        return plan;
+    }
+    template<class ResourceBattleground>
+    Plan BasePlan(Player* bot,ResourceBattleground* bg,unsigned count,float const positions[][4])
+    {
+        Plan plan;unsigned slot=0;
+        unsigned const side=bot->GetBGTeam()==ALLIANCE?0:1;
+        for(auto const& entry:bg->GetPlayers())
+        {
+            if(entry.first==bot->GetGUID())break;
+            Player* teammate=ObjectAccessor::FindPlayer(entry.first);
+            if(teammate && teammate->GetBGTeam()==bot->GetBGTeam() && teammate->GetSession() && teammate->GetSession()->IsBot())++slot;
+        }
+        unsigned const preferred=(slot+(side==0?0:2))%count;
+        float best=-1000000.0f;unsigned selected=preferred;
+        for(unsigned node=0;node<count;++node)
+        {
+            unsigned friends=0,enemies=0;
+            for(auto const& entry:bg->GetPlayers())
+                if(Player* player=ObjectAccessor::FindPlayer(entry.first))
+                    if(player!=bot && player->IsAlive() && player->GetMap()==bot->GetMap() &&
+                        player->GetDistance(positions[node][0],positions[node][1],positions[node][2])<30.0f)
+                    {
+                        if(player->GetBGTeam()==bot->GetBGTeam())++friends;else ++enemies;
+                    }
+            float priority=NodePriority(bg->GetNodeState(uint8(node)),side,node==preferred,
+                bot->GetDistance(positions[node][0],positions[node][1],positions[node][2]),friends,enemies);
+            if(priority>best){best=priority;selected=node;}
+        }
+        plan.x=positions[selected][0];plan.y=positions[selected][1];plan.z=positions[selected][2];
+        unsigned const state=bg->GetNodeState(uint8(selected));
+        if(CanAssaultNode(state,side))
+        {
+            plan.objective=Objective::AssaultBase;plan.radius=2.0f;
+            GameObject* banner=bg->GetBGObject(selected*8+state);
+            if(banner && banner->isSpawned())
+            {
+                plan.object=banner->GetGUID();Position(plan,banner);
+                LockEntry const* lock=sLockStore.LookupEntry(banner->GetGOInfo()->GetLockId());
+                plan.interactionSpell=lock?BannerOpeningSpell(lock->Type,lock->Index,MAX_LOCK_CASE):21651;
+            }
+        }
+        else
+        {
+            plan.objective=Objective::DefendBase;plan.radius=6.0f;
+            plan.x+=float(int(slot%3)-1)*5.0f;plan.y+=float(int(slot%2)*2-1)*4.0f;
+        }
+        return plan;
     }
     template<class CaptureTheFlag>
     Plan FlagPlan(Player* bot,CaptureTheFlag* bg,unsigned allianceFlag,unsigned hordeFlag,unsigned allianceTrigger,unsigned hordeTrigger)
@@ -86,12 +162,17 @@ BotBattlegroundTactics::Plan BotBattlegroundObjectives::Build(Player* bot)
 {
     using namespace BotBattlegroundTactics;
     Battleground* bg=bot->GetBattleground();
+    if(bg->GetStatus()==STATUS_WAIT_JOIN)return PreparationPlan(bot,bg);
     switch(bg->GetTypeID(true))
     {
         case BattlegroundTypeId::BATTLEGROUND_WS:
             return FlagPlan(bot,static_cast<BattlegroundWS*>(bg),BG_WS_OBJECT_A_FLAG,BG_WS_OBJECT_H_FLAG,3646,3647);
         case BattlegroundTypeId::BATTLEGROUND_TP:
             return FlagPlan(bot,static_cast<BattlegroundTP*>(bg),BG_TP_OBJECT_A_FLAG,BG_TP_OBJECT_H_FLAG,5904,5905);
+        case BattlegroundTypeId::BATTLEGROUND_AB:
+            return BasePlan(bot,static_cast<BattlegroundAB*>(bg),BG_AB_DYNAMIC_NODES_COUNT,BG_AB_NodePositions);
+        case BattlegroundTypeId::BATTLEGROUND_BFG:
+            return BasePlan(bot,static_cast<BattlegroundBFG*>(bg),GILNEAS_BG_DYNAMIC_NODES_COUNT,GILNEAS_BG_NodePositions);
         default:break;
     }
     Plan plan;
@@ -114,6 +195,13 @@ bool BotBattlegroundObjectives::Interact(Player* bot,BotBattlegroundTactics::Pla
             bot->IsWithinLOSInMap(object) && bot->CanUseBattlegroundObject(object))
         {
             bot->RemoveAurasByType(SPELL_AURA_MOUNTED);
+            if(plan.interactionSpell)
+            {
+                if(bot->IsNonMeleeSpellCasted(false,false,true))return false;
+                if(!sSpellMgr->GetSpellInfo(plan.interactionSpell))return false;
+                bot->StopMoving();bot->CastSpell(object,plan.interactionSpell,false);
+                return true; // Native cast duration, range, damage interruption, and score checks.
+            }
             object->Use(bot); // Native flag state, aura, drop/return and score rules.
             return true;
         }

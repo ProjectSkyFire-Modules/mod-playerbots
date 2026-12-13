@@ -2,10 +2,40 @@
 #ifndef SF_BOT_BATTLEGROUND_TACTICS_H
 #define SF_BOT_BATTLEGROUND_TACTICS_H
 #include <cstdint>
+#include <cmath>
 namespace BotBattlegroundTactics
 {
     enum class Role { Attack, Defend, Support };
-    enum class Objective { Advance, TakeFlag, RecoverFlag, ReturnHome, ReturnFlag, HuntCarrier, EscortCarrier, Guard };
+    enum class Objective { Advance, TakeFlag, RecoverFlag, ReturnHome, ReturnFlag, HuntCarrier, EscortCarrier, Guard, AssaultBase, DefendBase, Prepare };
+    struct RallyPoint { float x,y; };
+    inline RallyPoint GateRallyPoint(float startX,float startY,float gateX,float gateY,unsigned slot)
+    {
+        float const dx=gateX-startX,dy=gateY-startY;
+        float const length=std::sqrt(dx*dx+dy*dy);
+        if(length<1.0f)return {startX,startY};
+        float const forwardX=dx/length,forwardY=dy/length;
+        float depth=8.0f+float(slot/5)*3.0f;
+        if(depth>length)depth=length;
+        float const lateral=float(int(slot%5)-2)*2.5f;
+        // Remain behind the closed gate, with space between teammates.
+        return {gateX-forwardX*depth-forwardY*lateral,gateY-forwardY*depth+forwardX*lateral};
+    }
+    inline bool CanAssaultNode(unsigned state,unsigned side)
+    {
+        return state==0 || state==2-side || state==4-side;
+    }
+    inline float NodePriority(unsigned state,unsigned side,bool preferred,float distance,unsigned friends,unsigned enemies)
+    {
+        if(state>4 || side>1)return -1000000.0f;
+        bool own=state==1+side || state==3+side;
+        float value=state==0?1500.0f:state==2-side?2200.0f:state==4-side?1300.0f:state==1+side?700.0f:250.0f;
+        return value+(preferred?900.0f:0.0f)-distance*0.6f-float(friends)*100.0f+float(enemies)*(own?400.0f:50.0f);
+    }
+    inline unsigned BannerOpeningSpell(unsigned const* types,unsigned const* indexes,unsigned count)
+    {
+        for(unsigned i=0;i<count;++i)if(types[i]==3 && indexes[i])return indexes[i]; // Native LOCK_KEY_SPELL.
+        return 21651; // Normal PvP opening spell for skill-keyed banners.
+    }
     inline Role AssignRole(unsigned slot, bool healer)
     {
         if(healer || slot%5==1)return Role::Support;
@@ -39,6 +69,9 @@ namespace BotBattlegroundTactics
             case Objective::HuntCarrier:return "intercept carrier";
             case Objective::EscortCarrier:return "escort carrier";
             case Objective::Guard:return "defend flag room";
+            case Objective::AssaultBase:return "capture base";
+            case Objective::DefendBase:return "defend base";
+            case Objective::Prepare:return "prepare at gate";
             default:return "advance";
         }
     }
@@ -48,6 +81,7 @@ namespace BotBattlegroundTactics
         float x=0,y=0,z=0,radius=5;
         std::uint64_t focus=0,object=0;
         unsigned captureTrigger=0;
+        unsigned interactionSpell=0;
         bool carrying=false;
     };
 }

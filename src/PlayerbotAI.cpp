@@ -1771,9 +1771,14 @@ bool PlayerbotAI::HandleBattleground()
 {
     if(_clientControlled || !_bot->InBattleground() || !sBotBattlegroundMgr->Owns(_bot->GetGUID()))return false;
     Battleground* bg=_bot->GetBattleground();if(!bg)return false;
-    if(bg->GetStatus()!=STATUS_IN_PROGRESS){BotMovement::StopAndIdle(_bot);return true;}
+    bool const preparing=bg->GetStatus()==STATUS_WAIT_JOIN;
+    if(!preparing && bg->GetStatus()!=STATUS_IN_PROGRESS)
+    {ClearTravelDestination();BotMovement::StopAndIdle(_bot);return true;}
     auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID());
     if(!plan)return true; // World-thread objective snapshot arrives next scan.
+    if(BotMovement::IsCasting(_bot))return true; // Complete native banner opening instead of recasting or walking away.
+    if(!preparing)
+    {
     Player* enemy=nullptr;
     for(auto const& member:bg->GetPlayers())
     {
@@ -1794,7 +1799,13 @@ bool PlayerbotAI::HandleBattleground()
     {
         if(enemy)SetForcedTarget(enemy);
         else if(GetForcedTarget() && _bot->GetDistance(GetForcedTarget())>60.0f)ClearForcedTarget();
-        if(HandleCombat())return true;
+        bool const localFight=enemy || _bot->IsInCombat() || !_bot->getAttackers().empty();
+        if(localFight && HandleCombat())return true;
+        if(!localFight)
+        {
+            ClearForcedTarget();_targets.Clear();
+            if(GetCombatRole()==CombatRole::Healer && HandleHealing(BOT_HEAL_BELOW_PCT))return true;
+        }
         if(NeedsOocHealPublic() && RunHeal())return true;
         if(HandleRest())return true;
     }
@@ -1808,6 +1819,7 @@ bool PlayerbotAI::HandleBattleground()
                 else BotMovement::StopAndIdle(_bot);
                 return true;
             }
+    }
     if(_bot->GetDistance(plan->x,plan->y,plan->z)<=plan->radius)
     {
         ClearTravelDestination();BotMovement::StopAndIdle(_bot);return true;

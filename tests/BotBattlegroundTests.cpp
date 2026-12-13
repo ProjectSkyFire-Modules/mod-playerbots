@@ -3,6 +3,7 @@
 #include "BattlegroundBotPolicy.h"
 #include "BotBattlegroundTactics.h"
 #include "BattlegroundTimerPolicy.h"
+#include "BattlegroundMessageFormat.h"
 #include <cassert>
 #include <cstdlib>
 #include <iostream>
@@ -11,6 +12,11 @@ ByteBufferSourceException::ByteBufferSourceException(size_t,size_t,size_t) {}
 namespace Skyfire { void Assert(char const*,int,char const*,char const*) { std::abort(); } }
 int main()
 {
+    using BattlegroundMessageFormat::ActorNames;
+    assert(ActorNames("$n claims the mine!","Walton","")=="Walton claims the mine!");
+    assert(ActorNames("$N lost the flag to $n.","Luwatume","Walton")=="Walton lost the flag to Luwatume.");
+    assert(ActorNames("The Alliance has taken the farm.","","")=="The Alliance has taken the farm.");
+    assert(ActorNames("$n and $n defend $N.","Defender","Carrier")=="Defender and Defender defend Carrier.");
     using BattlegroundTimerPolicy::ClientCloseTime;
     assert(ClientCloseTime(false,false,false,300000,0)==0); // Preparation is not a shortage countdown.
     assert(ClientCloseTime(false,true,false,300000,300000)==0); // A full live match must not warn.
@@ -18,6 +24,27 @@ int main()
     assert(ClientCloseTime(true,false,false,120000,0)==120000); // Post-match auto-leave still works.
     assert(ClientCloseTime(false,false,true,0,240000)==0); // Stale shortage state cannot warn before start.
     using namespace BattlegroundBotPolicy;
+    {
+        using namespace BotBattlegroundTactics;
+        float const starts[2][2]={{1313.9f,1310.74f},{684.014f,681.22f}};
+        float const gates[2][2]={{1284.597f,1281.167f},{708.0903f,708.4479f}};
+        for(unsigned side=0;side<2;++side)
+            for(unsigned slot=0;slot<15;++slot)
+            {
+                RallyPoint point=GateRallyPoint(starts[side][0],starts[side][1],gates[side][0],gates[side][1],slot);
+                float const dx=gates[side][0]-starts[side][0],dy=gates[side][1]-starts[side][1];
+                // Both factions remain on the spawn side of their own closed gate.
+                assert((point.x-gates[side][0])*dx+(point.y-gates[side][1])*dy<0);
+                assert(std::hypot(point.x-gates[side][0],point.y-gates[side][1])<16.0f);
+                for(unsigned other=0;other<slot;++other)
+                {
+                    RallyPoint previous=GateRallyPoint(starts[side][0],starts[side][1],gates[side][0],gates[side][1],other);
+                    assert(std::hypot(point.x-previous.x,point.y-previous.y)>2.4f);
+                }
+            }
+        RallyPoint fallback=GateRallyPoint(10,20,10,20,0);
+        assert(fallback.x==10 && fallback.y==20);
+    }
     assert(SelectionMinimum(5,10,true,true)==10);
     assert(SelectionMinimum(5,10,true,false)==5);
     assert(SelectionMinimum(5,10,false,true)==5);
@@ -68,6 +95,21 @@ int main()
         assert(Choose(state)==Objective::ReturnFlag); // A nearby return takes priority over escort.
         state={};state.enemyDropped=true;assert(Choose(state)==Objective::RecoverFlag);
         state.role=Role::Defend;state.ownDropped=true;assert(Choose(state)==Objective::ReturnFlag);
+        for(unsigned side=0;side<2;++side)
+        {
+            assert(CanAssaultNode(0,side));
+            assert(CanAssaultNode(2-side,side) && CanAssaultNode(4-side,side));
+            assert(!CanAssaultNode(1+side,side) && !CanAssaultNode(3+side,side));
+            assert(NodePriority(2-side,side,false,10,0,0)>NodePriority(3+side,side,false,10,0,0));
+            assert(NodePriority(0,side,true,50,0,0)>NodePriority(0,side,false,50,0,0));
+            assert(NodePriority(3+side,side,true,10,0,2)>NodePriority(3+side,side,true,10,0,0));
+            assert(NodePriority(0,side,true,50,0,0)>NodePriority(0,side,true,50,3,0));
+        }
+        unsigned skillTypes[]={0,2,0},skillKeys[]={0,17,0};
+        assert(BannerOpeningSpell(skillTypes,skillKeys,3)==21651);
+        unsigned spellTypes[]={3,0,0},lighthouseKeys[]={98322,0,0},mineKeys[]={21651,0,0};
+        assert(BannerOpeningSpell(spellTypes,lighthouseKeys,3)==98322); // Lock 1956 requires its own spell.
+        assert(BannerOpeningSpell(spellTypes,mineKeys,3)==21651);
     }
     for(uint32 trigger:{3646u,3647u,5904u,5905u})
     {
