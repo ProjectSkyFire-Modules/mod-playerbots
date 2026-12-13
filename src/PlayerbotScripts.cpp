@@ -8,6 +8,7 @@
 #include "PlayerbotsRBAC.h"
 #include "PlayerbotMgr.h"
 #include "BotSocialMgr.h"
+#include "BotBattlegroundMgr.h"
 #include "BotPreferredMounts.h"
 #include "BotVendorHubs.h"
 #include "Chat.h"
@@ -377,6 +378,7 @@ public:
             sPlayerbotMgr->GetInitPerTick());
         handler->PSendSysMessage("Active bots: %u.", sPlayerbotMgr->GetActiveBotCount());
         handler->PSendSysMessage("Social: %s",sBotSocialMgr->Status().c_str());
+        handler->PSendSysMessage("Battleground bots: %s",sBotBattlegroundMgr->Status().c_str());
         uint32 full = 0;
         uint32 slow = 0;
         uint32 dormant = 0;
@@ -1026,9 +1028,20 @@ public:
     }
 };
 
+class playerbot_bg_queue_script : public PvPScript
+{
+public:
+    playerbot_bg_queue_script():PvPScript("playerbot_bg_queue_script") {}
+    bool HandleBGQueueAnnounce(BattlegroundQueue*,Battleground*,Player* player,uint8,uint32,uint32) override
+    {
+        return player && player->GetSession() && player->GetSession()->IsBot() && sBotBattlegroundMgr->Owns(player->GetGUID());
+    }
+};
+
 void AddSC_playerbot_scripts()
 {
     new playerbot_world_script();
     new playerbot_player_script();
     new playerbot_commandscript();
+    new playerbot_bg_queue_script();
 }

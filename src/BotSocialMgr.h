@@ -23,6 +23,7 @@ public:
     bool IsAutonomousLeader(uint64 guid) const;
     bool NeedsFullActivity(Player* player) const;
     bool IsCharterFounder(uint64 guid) const;
+    bool IsCharterParticipant(uint64 guid) const;
     std::string Status() const;
     bool CanRecruitPoolBot(Player* requester, Player* bot) const;
 private:
@@ -61,6 +62,7 @@ private:
     void AdvanceCharter(std::vector<uint64> const& guids);
     void RecruitHumans();
     void ClearCharter();
+    void ReleaseCharterSigner();
     bool CharterAvailable(Player* player) const;
     void LoadState();
     bool BotOnlyGroup(Group* group) const;

@@ -120,6 +120,11 @@ public:
     // allowInitOnCreate=false defers gear/teleport to the per-tick init queue
     // even when InitOnCreate is set (startup must not block the world loop).
     uint32 CreateBotPopulation(std::string* report = nullptr, bool allowInitOnCreate = true);
+    // Native, bounded reserve creation for a human's BG bracket. Existing
+    // characters are reused; no faction changes or live config rewrites.
+    uint64 EnsureBattlegroundReserve(uint32 minimum, uint32 maximum, uint32 team, uint32 slot);
+    bool LoginBattlegroundReserve(uint64 guid);
+    bool IsBattlegroundInitReady(uint64 guid) const;
 
     // Resets saved bot positions that sit on a map other than their homebind
     // while holding coordinates from the homebind's map (or a missing tile).
@@ -294,7 +299,8 @@ private:
     };
 
     uint32 PopulateAccount(uint32 accountId, std::vector<PendingBotInit>* pending);
-    bool CreateOneCharacter(uint32 accountId, std::vector<PendingBotInit>* pending);
+    bool CreateOneCharacter(uint32 accountId, std::vector<PendingBotInit>* pending,
+        int factionOverride = -1, uint32 minimumOverride = 0, uint32 maximumOverride = 0);
     void InitCreatedBot(PendingBotInit const& pending);
     bool BotNeedsGearInit(Player* bot) const;
 

@@ -93,9 +93,19 @@ bool BotSocialMgr::CanRecruitPoolBot(Player* requester,Player* bot) const
         (IsOwnedGuild(requester->GetGuildId()) && requester->GetGuild()->GetLeaderGUID()==requester->GetGUID());
 }
 
+void BotSocialMgr::ReleaseCharterSigner()
+{
+    uint64 const signer=_charter.signer;
+    _charter.signer=0;_charter.signerUntil=0;
+    if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(signer)) ai->ClearTravelDestination();
+    if (Player* player=ObjectAccessor::FindPlayer(signer))
+        if (Eligible(player)) player->StopMoving();
+}
+
 void BotSocialMgr::ClearCharter()
 {
     if (!_charter.owner) return;
+    ReleaseCharterSigner();
     if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(_charter.owner)) ai->ClearTravelDestination();
     CharacterDatabase.PExecute("DELETE FROM playerbots_social_charters WHERE ownerGuid=%u",GUID_LOPART(_charter.owner));
     _charter=Charter{};
@@ -105,10 +115,8 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
 {
     if (!_settings.formGuilds || !_charter.owner || _clock<_charter.nextAction) return;
     _charter.nextAction=_clock+10000;
-    if (_clock>=_charter.expires) { ClearCharter();return; }
     Player* owner=ObjectAccessor::FindPlayer(_charter.owner);
-    if (!owner) return; // Resume the saved job when this pool character logs in.
-    if (Guild* guild=owner->GetGuild())
+    if (Guild* guild=owner ? owner->GetGuild() : nullptr)
     {
         if (_charter.submitted && _charter.petition && !owner->GetItemByGuid(_charter.petition) && guild->GetLeaderGUID()==owner->GetGUID())
         {
@@ -119,6 +127,22 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
         }
         ClearCharter();return;
     }
+    if (_clock>=_charter.expires)
+    {
+        // A bought charter and its signatures remain valid after the travel
+        // budget expires. Retry that owned job instead of orphaning its item.
+        QueryResult existing=CharacterDatabase.PQuery("SELECT petitionguid FROM petition WHERE ownerguid=%u AND type=4",GUID_LOPART(_charter.owner));
+        if (!existing) { ClearCharter();return; }
+        uint32 const petitionLow=existing->Fetch()[0].GetUInt32();
+        _charter.petition=MAKE_NEW_GUID(petitionLow,0,HIGHGUID_ITEM);
+        _charter.expires=_clock+_settings.charterTimeout;
+        _charter.submitted=false;
+        ReleaseCharterSigner();
+        CharacterDatabase.PExecute("UPDATE playerbots_social_charters SET expiresAt=%llu,petitionGuid=%u,submitted=0 WHERE ownerGuid=%u",
+            static_cast<unsigned long long>(std::time(nullptr)+_settings.charterTimeout/1000),petitionLow,GUID_LOPART(_charter.owner));
+        SF_LOG_INFO("modules","[mod-playerbots] Retrying purchased charter for bot %u; native petition %u is preserved.",GUID_LOPART(_charter.owner),petitionLow);
+    }
+    if (!owner) return; // Resume the saved job when this pool character logs in.
     if (!CharterAvailable(owner)) return;
     uint32 const required=sWorld->getIntConfig(WorldIntConfigs::CONFIG_MIN_PETITION_SIGNS);
     // The normal 5.4.8 guild charter accepts at most four signatures.
@@ -143,6 +167,7 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
     // Purchase and final turn-in both require physically returning to the registrar.
     if (!petitionGuid || signatures>=required)
     {
+        ReleaseCharterSigner();
         CreatureData const* data=sObjectMgr->GetCreatureData(_charter.registrar);
         if (!data || owner->GetMapId()!=data->mapid) { ClearCharter();return; }
         Creature* registrar=Registrar(owner,20.0f,_charter.registrar);
@@ -171,19 +196,20 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
     auto canSign=[&](Player* target)
     {
         return target && target!=owner && Available(target) && !target->GetGuildId() &&
-            target->GetTeam()==owner->GetTeam() && !accounts.count(target->GetSession()->GetAccountId()) &&
+            target->GetTeam()==owner->GetTeam() && owner->InSamePhase(target) && !accounts.count(target->GetSession()->GetAccountId()) &&
             owner->IsWithinDistInMap(target,_settings.signatureSearchRange);
     };
     auto reachable=[&](Player* target)
     {
         if (!target) return false;
         if (owner->IsWithinDistInMap(target,10.0f) && owner->IsWithinLOSInMap(target)) return true;
-        PathGenerator path(owner);path.SetUseStraightPath(true);
-        bool const ok=path.CalculatePath(target->GetPositionX(),target->GetPositionY(),target->GetPositionZ());
+        // The signer travels to the founder, so check the route in that direction.
+        PathGenerator path(target);path.SetUseStraightPath(true);
+        bool const ok=path.CalculatePath(owner->GetPositionX(),owner->GetPositionY(),owner->GetPositionZ());
         PathType const type=path.GetPathType();
         if (!ok || type==PATHFIND_BLANK || (type & (PATHFIND_NOPATH | PATHFIND_SHORTCUT | PATHFIND_SHORT | PATHFIND_NOT_USING_PATH)) || path.GetPath().size()<2) return false;
         G3D::Vector3 const& end=path.GetPath().back();
-        return owner->GetExactDistSq(end.x,end.y,end.z)>4.0f;
+        return target->GetExactDistSq(end.x,end.y,end.z)>4.0f;
     };
     for (auto it=_charter.unreachableUntil.begin();it!=_charter.unreachableUntil.end();)
         if (it->second<=_clock) it=_charter.unreachableUntil.erase(it);else ++it;
@@ -193,7 +219,8 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
     if (eligible && !hasRoute) _charter.unreachableUntil[candidate->GetGUID()]=_clock+60000;
     if (!eligible || !hasRoute || _clock>=_charter.signerUntil)
     {
-        candidate=nullptr;_charter.signer=0;
+        ReleaseCharterSigner();
+        candidate=nullptr;
         std::vector<BotSocial::SignatureCandidate> nearby;
         for (uint64 guid:guids)
         {
@@ -222,11 +249,31 @@ void BotSocialMgr::AdvanceCharter(std::vector<uint64> const& guids)
                 !owner->IsWithinDistInMap(target,10.0f)) continue;
             candidate=target;break;
         }
-    if (!candidate) return;
-    if (!owner->IsWithinDistInMap(candidate,10.0f) || !owner->IsWithinLOSInMap(candidate))
+    if (!candidate)
     {
-        if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(owner)) ai->SetTravelDestination(candidate->GetMapId(),candidate->GetPositionX(),candidate->GetPositionY(),candidate->GetPositionZ());
+        // Return to the guild master rather than wait alone in the wilderness.
+        if (CreatureData const* data=sObjectMgr->GetCreatureData(_charter.registrar))
+            if (owner->GetMapId()==data->mapid && owner->GetDistance(data->posX,data->posY,data->posZ)>10.0f)
+                if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(owner))
+                    ai->SetTravelDestination(data->mapid,data->posX,data->posY,data->posZ);
         return;
+    }
+    if (candidate->GetSession()->IsBot())
+    {
+        // Meet at a fixed point rather than chasing a bot that keeps wandering.
+        // Both participants pause autonomous questing/grinding, but still defend
+        // themselves normally if attacked.
+        if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(owner))
+            ai->SetTravelDestination(owner->GetMapId(),owner->GetPositionX(),owner->GetPositionY(),owner->GetPositionZ());
+        owner->StopMoving();
+        if (!owner->IsWithinDistInMap(candidate,10.0f) || !owner->IsWithinLOSInMap(candidate))
+        {
+            if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(candidate))
+                ai->SetTravelDestination(owner->GetMapId(),owner->GetPositionX(),owner->GetPositionY(),owner->GetPositionZ());
+            return;
+        }
+        if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(candidate)) ai->ClearTravelDestination();
+        candidate->StopMoving();
     }
     if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(owner)) ai->ClearTravelDestination();
     if (!candidate->GetSession()->IsBot())

@@ -112,7 +112,8 @@ bool BotSocialMgr::Eligible(Player* player) const
     return player && player->IsInWorld() && player->IsAlive() && player->GetSession() &&
         player->GetSession()->IsBot() && sPlayerbotMgr->IsRandomBot(player->GetGUID()) &&
         sPlayerbotMgr->IsBotAccount(player->GetSession()->GetAccountId()) &&
-        !player->IsInCombat() && !player->IsBeingTeleported() && !player->IsInFlight() && !player->GetTransport();
+        !player->IsInCombat() && !player->InBattleground() && !player->InBattlegroundQueue() &&
+        !player->IsBeingTeleported() && !player->IsInFlight() && !player->GetTransport();
 }
 
 bool BotSocialMgr::Available(Player* player) const
@@ -342,6 +343,7 @@ bool BotSocialMgr::BotOnlyGroup(Group* group) const
 
 void BotSocialMgr::LoadState()
 {
+    ReleaseCharterSigner();
     _stateLoaded=true;
     for (auto const& group:_groups)
         if (PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(group.leader)) ai->ConfigureSocialLeadership(false,group.raid);
@@ -391,7 +393,7 @@ bool BotSocialMgr::IsAutonomousLeader(uint64 guid) const
 bool BotSocialMgr::NeedsFullActivity(Player* player) const
 {
     if (!_settings.enabled || !player) return false;
-    if (_settings.formGuilds && _charter.owner==player->GetGUID() && _clock<_charter.expires) return true;
+    if (IsCharterParticipant(player->GetGUID())) return true;
     Group* group=player->GetGroup();
     if (!group) return false;
     for (auto const& owned:_groups)
@@ -400,9 +402,16 @@ bool BotSocialMgr::NeedsFullActivity(Player* player) const
     return false;
 }
 
+bool BotSocialMgr::IsCharterParticipant(uint64 guid) const
+{
+    return _settings.enabled && _settings.formGuilds && _charter.owner &&
+        (_clock<_charter.expires || _charter.petition) &&
+        (_charter.owner==guid || _charter.signer==guid);
+}
+
 bool BotSocialMgr::IsCharterFounder(uint64 guid) const
 {
-    return _settings.enabled && _settings.formGuilds && _charter.owner==guid && _clock<_charter.expires;
+    return _charter.owner==guid && IsCharterParticipant(guid);
 }
 
 void BotSocialMgr::MaintainGroups()
@@ -530,6 +539,6 @@ std::string BotSocialMgr::Status() const
     if (_charter.owner)
         text<<", charter founder="<<GUID_LOPART(_charter.owner)
             <<", stage="<<(_charter.submitted ? "turn-in" : (_charter.petition ? "signatures" : "purchase"))
-            <<", signatures="<<_charter.signatures;
+            <<", signatures="<<_charter.signatures<<", signer="<<GUID_LOPART(_charter.signer);
     return text.str();
 }

@@ -216,6 +216,7 @@ private:
     void SyncPartyStrategies();
     void HandleInteractions();
     bool HandleCombat();
+    bool HandleBattleground();
     bool HandleCombatCastOnly();
     // belowPct: only heal allies under this HP% (90 combat healer, 30 offheal, etc).
     bool HandleHealing(float belowPct = 90.0f);

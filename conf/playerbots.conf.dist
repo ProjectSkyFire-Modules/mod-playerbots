@@ -639,6 +639,8 @@ Playerbots.Social.Guilds.MaxMembers = 50
 Playerbots.Social.Guilds.RegistrarRange = 200
 # Search for signature candidates independently of party recruitment range.
 Playerbots.Social.Guilds.SignatureSearchRange = 2000
+# Retry an owned purchased charter after this travel budget, preserving signatures.
+# Unpurchased journeys may be abandoned when their budget expires.
 Playerbots.Social.Guilds.CharterTimeout = 3600
 # Human players receive normal dialogs and choose whether to accept or sign.
 # Quiet mode suppresses these unsolicited offers. Cooldowns are seconds and
@@ -655,3 +657,16 @@ Playerbots.Social.Chat.LFG = 1
 # Per-channel intervals in seconds, shared by the complete bot population.
 Playerbots.Social.Chat.GeneralCooldown = 180
 Playerbots.Social.Chat.LFGCooldown = 300
+# Human-seeded battlegrounds. One real queued client, on either faction, is
+# required in the same native BG queue and level bracket. Fill both teams to
+# the template's normal maximum. Arena and rated queues are excluded.
+# Bots wait for a human to enter before accepting their invitations, and leave
+# an instance when its last human leaves. No human means no automatic queues.
+Playerbots.Battlegrounds.Enable = 0
+Playerbots.Battlegrounds.CheckInterval = 1000
+Playerbots.Battlegrounds.MaxBots = 160
+# Create/reuse normal-faction reserve characters only when that bracket lacks
+# eligible pool bots. At most one native character/login request per scan.
+# Reserve logins are bounded above and logged out when no longer needed;
+# RandomBots.MaxBots and existing characters' factions/levels are unchanged.
+Playerbots.Battlegrounds.CreateMissingBots = 0

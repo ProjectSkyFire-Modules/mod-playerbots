@@ -7,6 +7,8 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotMgr.h"
 #include "BotSocialMgr.h"
+#include "BotBattlegroundMgr.h"
+#include "Battleground.h"
 #include "BotTravelPolicy.h"
 #include "BotEnchants.h"
 #include "BotGearSets.h"
@@ -559,7 +561,7 @@ void PlayerbotAI::RunStay() { HandleStay(); }
 bool PlayerbotAI::RunLoot() { return HandleLoot(); }
 void PlayerbotAI::RunWander()
 {
-    if (!_bot || sBotSocialMgr->IsCharterFounder(_bot->GetGUID())) return;
+    if (!_bot || sBotSocialMgr->IsCharterParticipant(_bot->GetGUID())) return;
     HandleWander();
 }
 void PlayerbotAI::RunVendor() { HandleVendor(); }
@@ -572,7 +574,7 @@ bool PlayerbotAI::SetTravelDestination(uint32 mapId, float x, float y, float z)
         return false;
 
     _bot->UpdateAllowedPositionZ(x, y, z);
-    if (sBotSocialMgr->IsCharterFounder(_bot->GetGUID()) && !_bot->IsInCombat() && _bot->getAttackers().empty() && !_forcedTargetGuid)
+    if (sBotSocialMgr->IsCharterParticipant(_bot->GetGUID()) && !_bot->IsInCombat() && _bot->getAttackers().empty() && !_forcedTargetGuid)
     {
         _targets.SetPullTarget(nullptr);
         _pullPhase = PullPhase::None;
@@ -1219,13 +1221,16 @@ bool PlayerbotAI::IsRangedClassPublic() const { return IsRangedClass(); }
 
 bool PlayerbotAI::WantsOpenWorldPullsPublic() const
 {
-    return (_grind || _quests) && (!sBotSocialMgr->IsCharterFounder(_bot->GetGUID()));
+    return (_grind || _quests) && (!sBotSocialMgr->IsCharterParticipant(_bot->GetGUID()));
 }
 
 std::string PlayerbotAI::DescribeTravel() const
 {
     std::ostringstream out;
     if (!_bot) return "No bot player.";
+    if(auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID()))
+        out<<"BG objective="<<BotBattlegroundTactics::Name(plan->objective)<<", target="<<plan->focus
+            <<", point="<<plan->x<<","<<plan->y<<","<<plan->z<<"; ";
     out<<"Bot "<<_bot->GetName()<<": position="<<_bot->GetPositionX()<<","<<_bot->GetPositionY()<<","<<_bot->GetPositionZ()
         <<"; travel="<<_travel.active<<", goal="<<_travel.x<<","<<_travel.y<<","<<_travel.z
         <<", failures="<<uint32(_travelFailCount)<<", motion="<<uint32(_bot->GetMotionMaster()->GetCurrentMovementGeneratorType())
@@ -1479,6 +1484,8 @@ void PlayerbotAI::UpdateAI(uint32 diff)
         && !IsBusyCasting(_bot)
         && BotRotation::TryMaintainBuffs(_bot))
         return;
+
+    if(HandleBattleground())return;
 
     // Nearby / open-world questing (one step per tick). Skip while drinking —
     // MovePoint would stand the bot and cancel regen.
@@ -1760,6 +1767,65 @@ uint8 PlayerbotAI::ComputeLfgRole()
 
 // Combat: acquire a target from group threats (not the master's mouseover),
 // position for the class, and run the rotation.
+bool PlayerbotAI::HandleBattleground()
+{
+    if(_clientControlled || !_bot->InBattleground() || !sBotBattlegroundMgr->Owns(_bot->GetGUID()))return false;
+    Battleground* bg=_bot->GetBattleground();if(!bg)return false;
+    if(bg->GetStatus()!=STATUS_IN_PROGRESS){BotMovement::StopAndIdle(_bot);return true;}
+    auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID());
+    if(!plan)return true; // World-thread objective snapshot arrives next scan.
+    Player* enemy=nullptr;
+    for(auto const& member:bg->GetPlayers())
+    {
+        Player* other=ObjectAccessor::FindPlayer(member.first);
+        if(!other || other==_bot || !other->IsAlive() || other->GetMap()!=_bot->GetMap() ||
+            other->GetBGTeam()==_bot->GetBGTeam() || _bot->GetDistance(other)>45.0f ||
+            !_bot->IsValidAttackTarget(other) || !_bot->IsWithinLOSInMap(other))continue;
+        if(!enemy || other->GetGUID()==plan->focus ||
+            (enemy->GetGUID()!=plan->focus && _bot->GetDistance(other)<_bot->GetDistance(enemy)))enemy=other;
+    }
+    if(plan->carrying)
+    {
+        // Deliver the flag instead of chasing enemies away from home.
+        TryDismount();ClearForcedTarget();_targets.Clear();
+        if(_bot->GetVictim())_bot->AttackStop();
+    }
+    else
+    {
+        if(enemy)SetForcedTarget(enemy);
+        else if(GetForcedTarget() && _bot->GetDistance(GetForcedTarget())>60.0f)ClearForcedTarget();
+        if(HandleCombat())return true;
+        if(NeedsOocHealPublic() && RunHeal())return true;
+        if(HandleRest())return true;
+    }
+    if(plan->objective==BotBattlegroundTactics::Objective::EscortCarrier)
+        if(Player* carrier=ObjectAccessor::FindPlayer(plan->focus))
+            if(carrier->GetMap()==_bot->GetMap() && _bot->GetDistance(carrier)<45.0f)
+            {
+                ClearTravelDestination();
+                if(_bot->GetDistance(carrier)>plan->radius)
+                    BotMovement::MoveFollowLeader(_bot,carrier,4.0f+float(_bot->GetGUIDLow()%4),float(_bot->GetGUIDLow()%8)*0.785398f);
+                else BotMovement::StopAndIdle(_bot);
+                return true;
+            }
+    if(_bot->GetDistance(plan->x,plan->y,plan->z)<=plan->radius)
+    {
+        ClearTravelDestination();BotMovement::StopAndIdle(_bot);return true;
+    }
+    float const dx=_travel.x-plan->x,dy=_travel.y-plan->y,dz=_travel.z-plan->z;
+    if(!HasTravelDestination() || dx*dx+dy*dy+dz*dz>64.0f)
+    {
+        BotMovement::ClearMotion(_bot);
+        SetTravelDestination(_bot->GetMapId(),plan->x,plan->y,plan->z);
+    }
+    // A valid partial navmesh path can end before the objective. Resume from
+    // that endpoint rather than keeping a finished point generator forever.
+    if(_bot->GetMotionMaster()->GetCurrentMovementGeneratorType()==POINT_MOTION_TYPE &&
+        _bot->movespline && _bot->movespline->Finalized())BotMovement::ClearMotion(_bot);
+    RunTravel();return true;
+}
+
+
 bool PlayerbotAI::HandleCombat()
 {
     // Players cannot Attack() or cast combat spells while mounted (core rejects
@@ -4775,6 +4841,9 @@ void PlayerbotAI::HandleInteractions()
 // while the bot is busy with loot so follow/wander don't yank it away mid-run.
 bool PlayerbotAI::HandleLoot()
 {
+    // Protect the charter rendezvous in both the action engine and its fallback.
+    if (_bot && !_clientControlled && sBotSocialMgr->IsCharterParticipant(_bot->GetGUID()))
+        return false;
     if (!_loot)
         return false;
 
@@ -5265,7 +5334,8 @@ void PlayerbotAI::HandleFollow()
 
     // Warp to the leader when we can't reasonably run there (different map or
     // very far). Following resumes automatically once we arrive on the map.
-    if (leader->GetMap() != _bot->GetMap() || _bot->GetDistance(leader) > BOT_TELEPORT_DIST)
+    if (leader->GetMap() != _bot->GetMap() ||
+        (!_bot->InBattleground() && _bot->GetDistance(leader) > BOT_TELEPORT_DIST))
     {
         TeleportToLeader(leader);
         return;
@@ -5379,6 +5449,9 @@ void PlayerbotAI::HandleFollow()
 // next pick. Skip while a trade/duel window is open so we don't walk away mid-UI.
 void PlayerbotAI::HandleWander()
 {
+    // Protect the charter rendezvous in both the action engine and its fallback.
+    if (_bot && !_clientControlled && sBotSocialMgr->IsCharterParticipant(_bot->GetGUID()))
+        return;
     if (_bot->GetTradeData() || _bot->duel)
         return;
 
@@ -5424,6 +5497,9 @@ void PlayerbotAI::HandleStay()
 // Opportunistic repair + sell gray/green junk at nearby vendors or hubs.
 void PlayerbotAI::HandleVendor()
 {
+    // Protect the charter rendezvous in both the action engine and its fallback.
+    if (_bot && !_clientControlled && sBotSocialMgr->IsCharterParticipant(_bot->GetGUID()))
+        return;
     if (!_bot || _clientControlled)
     {
         _forceVendor = false;
@@ -6261,6 +6337,8 @@ bool PlayerbotAI::TryMount(BotMountKind preferred)
 {
     if (!_bot || _clientControlled)
         return false;
+    if(auto const* plan=sBotBattlegroundMgr->GetPlan(_bot->GetGUID()))
+        if(plan->carrying)return false;
     // Stale mount flag without aura blocks every remount — force clean first.
     if (_bot->IsMounted() && !_bot->HasAuraType(SPELL_AURA_MOUNTED))
         _bot->Dismount();
@@ -6648,7 +6726,7 @@ bool PlayerbotAI::TravelToQuestObjective()
 bool PlayerbotAI::HandleAutoQuesting()
 {
     // Finish an active charter task before choosing another quest destination.
-    if (!_clientControlled && _bot && sBotSocialMgr->IsCharterFounder(_bot->GetGUID())) return false;
+    if (!_clientControlled && _bot && sBotSocialMgr->IsCharterParticipant(_bot->GetGUID())) return false;
     if (!_bot || _clientControlled)
     {
         _forceQuest = false;
@@ -8124,6 +8202,10 @@ bool PlayerbotAI::TeleportToPlayer(Player* master)
 {
     if (!master || !_bot || _clientControlled || !master->IsInWorld() || !_bot->IsInWorld())
         return false;
+
+    // Battleground entry/exit is exclusively through the native queue/port
+    // lifecycle. Automatic follow must never warp across the playing field.
+    if(_bot->InBattleground() || master->InBattleground())return false;
 
     // A taxi spline keeps running after TeleportTo and walks the bot back off the summon point.
     if (_bot->IsInFlight())

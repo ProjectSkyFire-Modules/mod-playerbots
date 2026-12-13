@@ -7,6 +7,7 @@
 #include "PlayerbotMgr.h"
 #include "PlayerbotAI.h"
 #include "BotSocialMgr.h"
+#include "BotBattlegroundMgr.h"
 #include "engine/BotMovement.h"
 #include "rotations/BotRotation.h"
 #include "AccountMgr.h"
@@ -112,6 +113,7 @@ void PlayerbotMgr::LoadConfig()
 
     PlayerbotsRBAC::Register();
     sBotSocialMgr->LoadConfig();
+    sBotBattlegroundMgr->LoadConfig();
     _enabled = sConfigMgr->GetBoolDefault("Playerbots.Enable", false);
     _signGuildCharters = sConfigMgr->GetBoolDefault("Playerbots.Guild.SignCharters", true);
     _acceptGuildInvites = sConfigMgr->GetBoolDefault("Playerbots.Guild.AcceptInvites", true);
@@ -454,6 +456,7 @@ void PlayerbotMgr::Update(uint32 diff)
     UpdateLfgAutoJoin(diff);
 
     sBotSocialMgr->Update(diff);
+    sBotBattlegroundMgr->Update(diff);
 
     // Runs after map updates, so the flags apply on the next tick. Also runs
     // when the random pool is off — manually added bots need the same gate.
@@ -578,7 +581,7 @@ void PlayerbotMgr::UpdateBotActivity()
             bool const porting = bot->IsBeingTeleported() || bot->HasDelayedTeleport();
             if (!porting && !initializing.count(bot->GetGUID()))
             {
-                if (BotGroupedWithRealPlayer(bot) || sBotSocialMgr->NeedsFullActivity(bot))
+                if (BotGroupedWithRealPlayer(bot) || sBotSocialMgr->NeedsFullActivity(bot) || sBotBattlegroundMgr->NeedsFullActivity(bot->GetGUID()))
                     next = WorldSession::BotActivity::Full;
                 else
                 {
@@ -3576,6 +3579,60 @@ uint32 PlayerbotMgr::CreateBotPopulation(std::string* report, bool allowInitOnCr
     return charsCreated;
 }
 
+bool PlayerbotMgr::IsBattlegroundInitReady(uint64 guid) const
+{
+    if(_pendingLoginGuids.count(guid)||_deferredInits.count(guid))return false;
+    for(auto const& job:_initQueue)if(job.guid==guid)return false;
+    return true;
+}
+
+bool PlayerbotMgr::LoginBattlegroundReserve(uint64 guid)
+{
+    QueryResult result=CharacterDatabase.PQuery("SELECT account FROM characters WHERE guid=%u",GUID_LOPART(guid));
+    if(!result)return false;
+    uint32 account=result->Fetch()[0].GetUInt32();
+    return IsBotAccount(account) && BeginSpawnBot(guid,false,account,nullptr);
+}
+
+uint64 PlayerbotMgr::EnsureBattlegroundReserve(uint32 minimum, uint32 maximum, uint32 team, uint32 slot)
+{
+    uint32 const levelCap=sWorld->getIntConfig(WorldIntConfigs::CONFIG_MAX_PLAYER_LEVEL);
+    if(!_enabled || !_randomBotsEnabled || minimum<10 || maximum<minimum || maximum>levelCap ||
+        (team!=ALLIANCE && team!=HORDE) || !slot || slot>80)return 0;
+    std::string username=_accountPrefix+"BG"+std::to_string(minimum)+(team==ALLIANCE?"A":"H")+std::to_string(slot);
+    if(username.size()>16)return 0;
+    uint32 account=AccountMgr::GetId(username);
+    if(!account)
+    {
+        if(sAccountMgr->CreateAccount(username,_autoPassword,username+"@playerbots.local")!=AccountOpResult::AOR_OK)return 0;
+        account=AccountMgr::GetId(username);if(!account)return 0;
+        PreparedStatement* stmt=LoginDatabase.GetPreparedStatement(LOGIN_UPD_EXPANSION);
+        stmt->setUInt8(0,uint8(sWorld->getIntConfig(WorldIntConfigs::CONFIG_EXPANSION)));
+        stmt->setUInt32(1,account);LoginDatabase.Execute(stmt);
+        _botAccountCache.erase(account);
+    }
+    if(!IsBotAccount(account))return 0;
+    auto find=[&]() -> uint64
+    {
+        if(QueryResult result=CharacterDatabase.PQuery("SELECT guid,race,level FROM characters WHERE account=%u ORDER BY guid",account))
+            do
+            {
+                Field* f=result->Fetch();
+                if(Player::TeamForRace(f[1].GetUInt8())==team && f[2].GetUInt32()>=minimum && f[2].GetUInt32()<=maximum)
+                    return MAKE_NEW_GUID(f[0].GetUInt32(),0,HIGHGUID_PLAYER);
+            }while(result->NextRow());
+        return 0;
+    };
+    if(uint64 guid=find())return guid;
+    // Never relevel or overwrite a character that has outgrown this bracket.
+    if(CharacterDatabase.PQuery("SELECT guid FROM characters WHERE account=%u LIMIT 1",account))return 0;
+    std::vector<PendingBotInit> pending;
+    if(!CreateOneCharacter(account,&pending,team==ALLIANCE?1:0,minimum,maximum))return 0;
+    CharacterDatabase.Wait();
+    for(auto const& entry:pending)_deferredInits[entry.guid]=entry;
+    return find();
+}
+
 void PlayerbotMgr::InitializeBot(Player* bot, int roleOverride, uint32 specOverride,
     int maxItemQuality, bool relevel, bool teleport, bool teleportFromCommand)
 {
@@ -4118,9 +4175,10 @@ void PlayerbotMgr::InitCreatedBot(PendingBotInit const& pending)
     RemoveBot(pending.guid);
 }
 
-bool PlayerbotMgr::CreateOneCharacter(uint32 accountId, std::vector<PendingBotInit>* pending)
+bool PlayerbotMgr::CreateOneCharacter(uint32 accountId, std::vector<PendingBotInit>* pending,
+    int factionOverride, uint32 minimumOverride, uint32 maximumOverride)
 {
-    bool alliance = RollPct() < _autoAlliancePct;
+    bool alliance = factionOverride < 0 ? RollPct() < _autoAlliancePct : factionOverride != 0;
 
     uint32 roll = RollPct();
     BotRole role;
@@ -4136,6 +4194,7 @@ bool PlayerbotMgr::CreateOneCharacter(uint32 accountId, std::vector<PendingBotIn
     for (int attempt = 0; attempt < 20 && !race; ++attempt)
     {
         cls = PickClassForRole(role);
+        if(minimumOverride && maximumOverride < 55 && cls == CLASS_DEATH_KNIGHT)continue;
         race = PickRaceForClassFaction(cls, alliance);
     }
 
@@ -4167,8 +4226,8 @@ bool PlayerbotMgr::CreateOneCharacter(uint32 accountId, std::vector<PendingBotIn
 
     uint8 expansion = uint8(sWorld->getIntConfig(WorldIntConfigs::CONFIG_EXPANSION));
     uint32 maxLevel = sWorld->getIntConfig(WorldIntConfigs::CONFIG_MAX_PLAYER_LEVEL);
-    uint32 minL = std::min(_autoMinLevel, maxLevel);
-    uint32 maxL = std::min(_autoMaxLevel, maxLevel);
+    uint32 minL = std::min(minimumOverride ? minimumOverride : _autoMinLevel, maxLevel);
+    uint32 maxL = std::min(maximumOverride ? maximumOverride : _autoMaxLevel, maxLevel);
     if (maxL < minL)
         std::swap(minL, maxL);
     uint8 level = uint8(minL);

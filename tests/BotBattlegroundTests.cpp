@@ -1,0 +1,97 @@
+/* This file is part of Project SkyFire. See LICENSE.md. */
+#include "BotBattlegroundPackets.h"
+#include "BattlegroundBotPolicy.h"
+#include "BotBattlegroundTactics.h"
+#include "BattlegroundTimerPolicy.h"
+#include <cassert>
+#include <cstdlib>
+#include <iostream>
+ByteBufferPositionException::ByteBufferPositionException(bool,size_t,size_t,size_t) {}
+ByteBufferSourceException::ByteBufferSourceException(size_t,size_t,size_t) {}
+namespace Skyfire { void Assert(char const*,int,char const*,char const*) { std::abort(); } }
+int main()
+{
+    using BattlegroundTimerPolicy::ClientCloseTime;
+    assert(ClientCloseTime(false,false,false,300000,0)==0); // Preparation is not a shortage countdown.
+    assert(ClientCloseTime(false,true,false,300000,300000)==0); // A full live match must not warn.
+    assert(ClientCloseTime(false,true,true,0,240000)==240000); // Genuine shortage retains its timer.
+    assert(ClientCloseTime(true,false,false,120000,0)==120000); // Post-match auto-leave still works.
+    assert(ClientCloseTime(false,false,true,0,240000)==0); // Stale shortage state cannot warn before start.
+    using namespace BattlegroundBotPolicy;
+    assert(SelectionMinimum(5,10,true,true)==10);
+    assert(SelectionMinimum(5,10,true,false)==5);
+    assert(SelectionMinimum(5,10,false,true)==5);
+    // The native selector stops after reaching its supplied minimum. With
+    // bot assistance it must select ten players, not stop at the first five.
+    unsigned selected=0;
+    for(unsigned queued=0;queued<10 && selected<SelectionMinimum(5,10,true,true);++queued)++selected;
+    assert(selected==10);
+    assert(!CanStart(true,false,10,10,10,true)); // Full bot-only match is forbidden.
+    assert(CanStart(true,true,10,10,10,true)); // One human, either faction.
+    assert(!CanStart(true,true,5,5,10,true)); // Native minimum is not our fill target.
+    assert(CanStart(false,true,5,5,10,true)); // Human-only matchmaking unchanged.
+    assert(CanStart(true,true,5,5,10,false));
+    assert(Missing(10,1,true)==9 && Missing(10,0,true)==10);
+    assert(Missing(10,99,true)==0 && Missing(10,0,false)==0);
+    assert(!CanEnter(true,true,false)); // A waiting invite is not a real entrant.
+    assert(!CanEnter(false,true,true) && !CanEnter(true,false,true));
+    assert(CanEnter(true,true,true));
+    // Native acceptance removes the human's queue entry before worldport ACK
+    // adds them to BG::GetPlayers. Keep bot invitations across that gap, but
+    // do not let bots enter until the human is actually inside the instance.
+    assert(!ShouldWithdraw(true,true,false,false,false)); // Waiting in queue.
+    assert(!ShouldWithdraw(true,false,false,true,false)); // Invitation pending.
+    assert(!ShouldWithdraw(true,false,false,false,true)); // Human loading.
+    assert(!CanEnter(true,true,false));
+    assert(!ShouldWithdraw(true,false,true,false,false)); // Worldport complete.
+    assert(CanEnter(true,true,true));
+    assert(ShouldWithdraw(true,false,false,false,false)); // Human left.
+    assert(ShouldWithdraw(false,true,true,true,true)); // Feature disabled.
+    {
+        using namespace BotBattlegroundTactics;
+        unsigned attackers=0,defenders=0,support=0;
+        for(unsigned slot=0;slot<10;++slot)
+        {
+            Role role=AssignRole(slot,false);
+            attackers+=role==Role::Attack;defenders+=role==Role::Defend;support+=role==Role::Support;
+        }
+        assert(attackers==6 && defenders==2 && support==2);
+        assert(AssignRole(4,true)==Role::Support);
+        FlagState state;
+        assert(Choose(state)==Objective::TakeFlag);
+        state.role=Role::Defend;assert(Choose(state)==Objective::Guard);
+        state.ownStolen=true;assert(Choose(state)==Objective::HuntCarrier);
+        state.friendlyCarrier=true;state.role=Role::Support;
+        assert(Choose(state)==Objective::EscortCarrier); // Support our carrier in a stalemate.
+        state.carrying=true;assert(Choose(state)==Objective::ReturnHome);
+        state.carrying=false;state.ownDropped=true;state.nearOwnDrop=true;
+        assert(Choose(state)==Objective::ReturnFlag); // A nearby return takes priority over escort.
+        state={};state.enemyDropped=true;assert(Choose(state)==Objective::RecoverFlag);
+        state.role=Role::Defend;state.ownDropped=true;assert(Choose(state)==Objective::ReturnFlag);
+    }
+    for(uint32 trigger:{3646u,3647u,5904u,5905u})
+    {
+        ByteBuffer p;BotBattlegroundPackets::AreaTrigger(p,trigger);
+        assert(p.read<uint32>()==trigger);assert(!p.ReadBit());assert(p.ReadBit());
+    }
+    for(uint32 type:{2u,3u,7u,30u,32u,108u,120u,699u,708u,754u})
+    {
+        ByteBuffer p;BotBattlegroundPackets::Join(p,type);
+        // Decode with the native 5.4.8 CMSG_BATTLEMASTER_JOIN layout.
+        assert(p.read<uint32>()==0 && p.read<uint32>()==0);
+        ObjectGuid guid;p.ReadGuidMask(guid,1,7,0,3);
+        assert(!p.ReadBit());p.ReadGuidMask(guid,4);assert(p.ReadBit());
+        p.ReadGuidMask(guid,6,2,5);p.ReadGuidBytes(guid,7,2,4,5,0,6,3,1);
+        assert(uint32(uint64(guid))==type && p.rpos()==p.size());
+    }
+    for(uint32 slot=0;slot<3;++slot)for(bool accept:{false,true})
+    {
+        ByteBuffer p;BotBattlegroundPackets::Port(p,slot,accept);
+        assert(p.ReadBit()==accept);assert(p.read<uint32>()==slot);
+        assert(p.read<uint32>()==0 && p.read<uint32>()==0);
+        ObjectGuid guid;p.ReadGuidMask(guid,6,4,2,5,0,1,7,3);
+        p.ReadGuidBytes(guid,2,5,3,0,7,4,6,1);
+        assert(uint64(guid)==0 && p.rpos()==p.size());
+    }
+    std::cout<<"Human gate, full teams, invitation safety and native BG packets passed.\n";
+}

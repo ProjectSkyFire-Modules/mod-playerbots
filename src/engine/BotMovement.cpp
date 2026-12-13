@@ -426,7 +426,9 @@ bool IsCasting(Player* bot)
             // A failed corridor can cache a polygon on another floor.
             // Retry from fresh start/end polygon searches.
             corners = std::make_unique<PathGenerator>(bot);
-            corners->SetUseStraightPath(true);
+            // A server-driven player spline needs floor-height crossings too;
+            // corner-only interpolation can cut through a sloping cave roof.
+            corners->SetUseStraightPath(true, true);
             ok = corners->CalculatePath(x, y, z);
             type = corners->GetPathType();
             selected = corners.get();
