@@ -2,6 +2,7 @@
 #include "BotBattlegroundPackets.h"
 #include "BattlegroundBotPolicy.h"
 #include "BotBattlegroundTactics.h"
+#include "BotAlteracValleyTactics.h"
 #include "BattlegroundTimerPolicy.h"
 #include "BattlegroundMessageFormat.h"
 #include <cassert>
@@ -12,6 +13,71 @@ ByteBufferSourceException::ByteBufferSourceException(size_t,size_t,size_t) {}
 namespace Skyfire { void Assert(char const*,int,char const*,char const*) { std::abort(); } }
 int main()
 {
+    {
+        namespace AV=BotAlteracValleyTactics;
+        unsigned jobs[4]={};
+        for(unsigned slot=0;slot<40;++slot)++jobs[unsigned(AV::Assign(slot).job)];
+        assert(jobs[0]==5 && jobs[1]==10 && jobs[2]==10 && jobs[3]==15);
+        // Replay both sides through assault, defense, tower burn and boss phases.
+        for(bool alliance:{false,true})
+        {
+            unsigned const team=alliance?469:67,enemy=alliance?67:469;
+            std::array<AV::Node,15> nodes;
+            for(unsigned n=0;n<15;++n)
+            {
+                unsigned const owner=n==3?0:(n<3 || (n>=7 && n<11)?469:67);
+                nodes[n].state=AV::State::Controlled;nodes[n].owner=owner;
+                nodes[n].totalOwner=owner;nodes[n].previousOwner=owner;nodes[n].distance=500;
+            }
+            unsigned const firstTower=alliance?11:10,secondTower=alliance?12:9;
+            unsigned const firstGY=alliance?4:2,ownGY=alliance?2:4;
+            assert(AV::Select(nodes,team,alliance,5,true)==int(firstGY));
+            assert(AV::Select(nodes,team,alliance,10,true)==3);
+            assert(AV::Select(nodes,team,alliance,15,true)==int(firstTower));
+            assert(AV::Select(nodes,team,alliance,20,true)==int(secondTower));
+            assert(AV::Select(nodes,team,alliance,25,true)==-1);
+            assert(AV::Select(nodes,team,alliance,25,false)>=7); // Do not rush a fortified general.
+            auto& tower=nodes[firstTower];
+            assert(AV::Read(tower,team)==AV::Action::Assault);
+            tower.state=AV::State::Assaulted;tower.owner=team;
+            assert(AV::Read(tower,team)==AV::Action::Hold && !AV::CanOpen(AV::Read(tower,team)));
+            assert(AV::Select(nodes,team,alliance,15,false)==int(firstTower)); // Guard the burn timer.
+            assert(AV::Read(tower,enemy)==AV::Action::Recapture);
+            tower.state=AV::State::Controlled;tower.owner=enemy;
+            assert(AV::CanOpen(AV::Read(tower,team))); // Opponent defended it; assault again normally.
+            tower.state=AV::State::Destroyed;
+            assert(AV::Read(tower,team)==AV::Action::None && AV::Read(tower,enemy)==AV::Action::None);
+            assert(AV::Select(nodes,team,alliance,15,false)!=int(firstTower));
+            nodes[secondTower].state=AV::State::Destroyed;
+            assert(AV::DestroyedEnemyTowers(nodes,alliance)==2);
+            assert(AV::Select(nodes,team,alliance,25,true)==-1); // Captain still has to die.
+            assert(AV::Select(nodes,team,alliance,25,false)==-2);
+            auto& backcap=nodes[ownGY];backcap.state=AV::State::Assaulted;backcap.owner=enemy;
+            assert(AV::Select(nodes,team,alliance,0,false)==int(ownGY));
+            assert(AV::Select(nodes,team,alliance,25,false)==-2); // Distant strikers keep their task.
+            backcap.distance=50;
+            assert(AV::Select(nodes,team,alliance,25,false)==int(ownGY)); // Nearby bot helps recapture.
+            backcap.owner=team;backcap.state=AV::State::Controlled;
+            nodes[3].state=AV::State::Assaulted;nodes[3].owner=enemy;
+            assert(AV::Read(nodes[3],team)==AV::Action::Assault); // Neutral Snowfall can change hands.
+            assert(AV::CanOpen(AV::Read(nodes[3],team)));
+            nodes[3].owner=team;assert(AV::Read(nodes[3],team)==AV::Action::Hold);
+            assert(!AV::GeneralReady(false,1) && !AV::GeneralReady(true,4) && AV::GeneralReady(false,2));
+            for(unsigned n=7;n<15;++n)nodes[n].state=AV::State::Destroyed;
+            for(unsigned n=0;n<7;++n){nodes[n].state=AV::State::Controlled;nodes[n].owner=team;}
+            assert(AV::Select(nodes,team,alliance,15,false)==-2);
+            assert(AV::Select(nodes,team,alliance,5,false)==-2); // Finished node squads reinforce the boss.
+            assert(AV::Select(nodes,team,alliance,0,false)>=0); // Keep a defensive squad.
+        }
+        for(bool alliance:{false,true})
+            for(unsigned slot=0;slot<40;++slot)
+            {
+                float sx=alliance?873.002f:-1437.67f,sy=alliance?-491.284f:-610.089f;
+                float gx=alliance?780.487f:-1375.193f,gy=alliance?-493.024f:-538.981f;
+                auto point=BotBattlegroundTactics::GateRallyPoint(sx,sy,gx,gy,slot);
+                assert((point.x-gx)*(gx-sx)+(point.y-gy)*(gy-sy)<0);
+            }
+    }
     {
         using namespace BotBattlegroundTactics;
         unsigned hold=0,assault=0,flag=0;

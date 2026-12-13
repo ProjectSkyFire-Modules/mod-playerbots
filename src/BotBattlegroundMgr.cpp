@@ -8,6 +8,7 @@
 #include "Battleground.h"
 #include "BattlegroundMgr.h"
 #include "Battlegrounds/Zones/BattlegroundEY.h"
+#include "Battlegrounds/Zones/BattlegroundAV.h"
 #include "BattlegroundQueue.h"
 #include "BattlegroundBotPolicy.h"
 #include "Config.h"
@@ -130,6 +131,20 @@ std::string BotBattlegroundMgr::Status() const
                         {a+=eye->GetPointOwner(uint8(point))==ALLIANCE;h+=eye->GetPointOwner(uint8(point))==HORDE;}
                         out<<", towers A/H="<<a<<'/'<<h<<", flag state="<<unsigned(eye->GetFlagState())
                             <<", flag carrier="<<eye->GetFlagPickerGUID();
+                    }
+                    else if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_AV)
+                    {
+                        auto* av=static_cast<BattlegroundAV*>(bg);unsigned a=0,h=0,burnA=0,burnH=0,assaults=0;
+                        for(unsigned node=0;node<BG_AV_NODES_MAX;++node)
+                        {
+                            auto const* info=av->GetNodeInfo(node);
+                            if(node<7 && info->State==POINT_CONTROLED){a+=info->Owner==ALLIANCE;h+=info->Owner==HORDE;}
+                            if(node>=7 && info->State==POINT_DESTROYED){burnA+=node<11;burnH+=node>=11;}
+                            assaults+=info->State==POINT_ASSAULTED;
+                        }
+                        out<<", AV reinforcements A/H="<<av->GetReinforcements(TEAM_ALLIANCE)<<'/'<<av->GetReinforcements(TEAM_HORDE)
+                            <<", graveyards A/H="<<a<<'/'<<h<<", towers destroyed A/H="<<burnA<<'/'<<burnH
+                            <<", assaults="<<assaults<<", captains alive A/H="<<av->IsCaptainAlive(TEAM_ALLIANCE)<<'/'<<av->IsCaptainAlive(TEAM_HORDE);
                     }
                     else out<<", carriers A/H="<<bg->GetFlagPickerGUID(TEAM_ALLIANCE)<<'/'<<bg->GetFlagPickerGUID(TEAM_HORDE);
                 }

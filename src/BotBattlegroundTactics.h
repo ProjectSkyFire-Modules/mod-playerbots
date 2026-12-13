@@ -6,7 +6,7 @@
 namespace BotBattlegroundTactics
 {
     enum class Role { Attack, Defend, Support };
-    enum class Objective { Advance, TakeFlag, RecoverFlag, ReturnHome, ReturnFlag, HuntCarrier, EscortCarrier, Guard, AssaultBase, DefendBase, Prepare, CaptureTower, DefendTower, DeliverFlag, ExitStart };
+    enum class Objective { Advance, TakeFlag, RecoverFlag, ReturnHome, ReturnFlag, HuntCarrier, EscortCarrier, Guard, AssaultBase, DefendBase, Prepare, CaptureTower, DefendTower, DeliverFlag, ExitStart, CaptureGraveyard, DefendGraveyard, AttackCaptain, AttackGeneral };
     enum class StormJob { HoldTower, AssaultTower, Flag };
     inline StormJob AssignStormJob(unsigned slot)
     { return slot%5==4?StormJob::Flag:slot%5<2?StormJob::HoldTower:StormJob::AssaultTower; }
@@ -89,6 +89,10 @@ namespace BotBattlegroundTactics
             case Objective::DefendTower:return "defend tower";
             case Objective::DeliverFlag:return "deliver flag to tower";
             case Objective::ExitStart:return "leave starting ledge";
+            case Objective::CaptureGraveyard:return "capture graveyard";
+            case Objective::DefendGraveyard:return "defend graveyard";
+            case Objective::AttackCaptain:return "attack enemy captain";
+            case Objective::AttackGeneral:return "attack enemy general";
             default:return "advance";
         }
     }

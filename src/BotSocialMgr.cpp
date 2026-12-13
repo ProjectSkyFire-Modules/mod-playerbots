@@ -290,6 +290,10 @@ void BotSocialMgr::BattlegroundChat(std::vector<uint64> const& guids)
         char const* line=nullptr;
         switch(plan->objective)
         {
+            case Objective::CaptureGraveyard:line="Moving to secure a graveyard. Cover the banner.";break;
+            case Objective::DefendGraveyard:line="Holding our graveyard. Watch for a recapture.";break;
+            case Objective::AttackCaptain:line="Moving on their captain. Keep our healers covered.";break;
+            case Objective::AttackGeneral:line="Their defenses are weakened. Push their general together.";break;
             case Objective::Prepare:line="Ready when the gates open. Let's stay together.";break;
             case Objective::ExitStart:line="Heading down from the starting platform.";break;
             case Objective::CaptureTower:line=plan->carrying?"I have the flag. Help secure this tower.":"Moving to take a tower. Watch for defenders.";break;

@@ -1,6 +1,9 @@
 /* This file is part of Project SkyFire. See LICENSE.md. */
 #include "BotBattlegroundObjectives.h"
 #include "BotBattlegroundPackets.h"
+#include "BotAlteracValleyTactics.h"
+#include "Battlegrounds/Zones/BattlegroundAV.h"
+#include "Creature.h"
 #include "engine/BotMovement.h"
 #include "PlayerbotMgr.h"
 #include "PlayerbotAI.h"
@@ -62,6 +65,8 @@ namespace
             gate=BG_AB_DoorPositions[side];
         else if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_BFG)
             gate=GILNEAS_BG_DoorPositions[side*2];
+        else if(bg->GetTypeID(true)==BattlegroundTypeId::BATTLEGROUND_AV)
+            gate=BG_AV_DoorPositons[side];
         if(!gate)return plan;
         unsigned slot=0;
         for(auto const& entry:bg->GetPlayers())
@@ -159,6 +164,53 @@ namespace
         plan.y=BG_EY_TriggerPositions[selected][1]+float(int(slot%2)*2-1)*3.0f;
         plan.z=BG_EY_TriggerPositions[selected][2];plan.radius=5.0f;
         return plan; // Presence drives the native tower capture bar; no banner click.
+    }
+    Plan AlteracPlan(Player* bot,BattlegroundAV* bg)
+    {
+        namespace AV=BotAlteracValleyTactics;
+        static_assert(unsigned(POINT_NEUTRAL)==unsigned(AV::State::Neutral) &&
+            unsigned(POINT_ASSAULTED)==unsigned(AV::State::Assaulted) &&
+            unsigned(POINT_DESTROYED)==unsigned(AV::State::Destroyed) &&
+            unsigned(POINT_CONTROLED)==unsigned(AV::State::Controlled),"Native AV node states changed");
+        std::array<AV::Node,15> nodes;
+        bool const alliance=bot->GetBGTeam()==ALLIANCE;
+        unsigned const team=bot->GetBGTeam(),slot=TeamSlot(bot,bg);
+        TeamId const enemy=alliance?TEAM_HORDE:TEAM_ALLIANCE;
+        for(unsigned n=0;n<nodes.size();++n)
+        {
+            auto const* info=bg->GetNodeInfo(n);
+            nodes[n].state=AV::State(info->State);nodes[n].owner=info->Owner;
+            nodes[n].totalOwner=info->TotalOwner;nodes[n].previousOwner=info->PrevOwner;
+            nodes[n].distance=bot->GetDistance(BG_AV_ObjectPos[n][0],BG_AV_ObjectPos[n][1],BG_AV_ObjectPos[n][2]);
+        }
+        int const selected=AV::Select(nodes,team,alliance,slot,bg->IsCaptainAlive(enemy));
+        Plan plan;
+        if(selected<0)
+        {
+            bool const captain=selected==-1;
+            unsigned const location=alliance?(captain?AV_CPLACE_TRIGGER18:AV_CPLACE_TRIGGER19):
+                (captain?AV_CPLACE_TRIGGER16:AV_CPLACE_TRIGGER17);
+            plan.objective=captain?Objective::AttackCaptain:Objective::AttackGeneral;
+            plan.x=BG_AV_CreaturePos[location][0];plan.y=BG_AV_CreaturePos[location][1];plan.z=BG_AV_CreaturePos[location][2];
+            plan.focus=bg->GetLeaderGuid(enemy,captain);plan.radius=4.0f;
+            if(Creature* leader=bot->GetMap()->GetCreature(plan.focus))Position(plan,leader);
+            return plan;
+        }
+        AV::Action const action=AV::Read(nodes[selected],team);
+        bool const tower=selected>=7;
+        plan.objective=AV::CanOpen(action)?(tower?Objective::CaptureTower:Objective::CaptureGraveyard):
+            (tower?Objective::DefendTower:Objective::DefendGraveyard);
+        plan.x=BG_AV_ObjectPos[selected][0];plan.y=BG_AV_ObjectPos[selected][1];plan.z=BG_AV_ObjectPos[selected][2];
+        plan.radius=tower?3.0f:6.0f;
+        if(AV::CanOpen(action))
+            if(GameObject* banner=bg->GetNodeBanner(BG_AV_Nodes(selected)))
+                if(banner->isSpawned())
+                {
+                    plan.object=banner->GetGUID();Position(plan,banner);plan.radius=2.0f;
+                    LockEntry const* lock=sLockStore.LookupEntry(banner->GetGOInfo()->GetLockId());
+                    plan.interactionSpell=lock?BannerOpeningSpell(lock->Type,lock->Index,MAX_LOCK_CASE):21651;
+                }
+        return plan;
     }
     template<class ResourceBattleground>
     Plan BasePlan(Player* bot,ResourceBattleground* bg,unsigned count,float const positions[][4])
@@ -282,6 +334,8 @@ BotBattlegroundTactics::Plan BotBattlegroundObjectives::Build(Player* bot)
             return BasePlan(bot,static_cast<BattlegroundBFG*>(bg),GILNEAS_BG_DYNAMIC_NODES_COUNT,GILNEAS_BG_NodePositions);
         case BattlegroundTypeId::BATTLEGROUND_EY:
             return StormPlan(bot,static_cast<BattlegroundEY*>(bg));
+        case BattlegroundTypeId::BATTLEGROUND_AV:
+            return AlteracPlan(bot,static_cast<BattlegroundAV*>(bg));
         default:break;
     }
     Plan plan;

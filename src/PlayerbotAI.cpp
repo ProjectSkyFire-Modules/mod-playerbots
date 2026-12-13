@@ -1785,7 +1785,13 @@ bool PlayerbotAI::HandleBattleground()
     if(BotMovement::IsCasting(_bot))return true; // Complete native banner opening instead of recasting or walking away.
     if(!preparing)
     {
-    Player* enemy=nullptr;
+    Unit* enemy=nullptr;
+    // AV captains and generals are creatures. Keep a valid objective focus
+    // ahead of incidental player targets, using normal combat and LOS rules.
+    if(plan->focus)
+        if(Unit* focus=ObjectAccessor::GetUnit(*_bot,plan->focus))
+            if(focus->IsAlive() && focus->GetMap()==_bot->GetMap() && _bot->GetDistance(focus)<=45.0f &&
+                _bot->IsValidAttackTarget(focus) && _bot->IsWithinLOSInMap(focus))enemy=focus;
     for(auto const& member:bg->GetPlayers())
     {
         Player* other=ObjectAccessor::FindPlayer(member.first);
