@@ -6,6 +6,7 @@
 #define SKYFIRE_BOT_SOCIAL_MGR_H
 #include "Define.h"
 #include "BotSocialPolicy.h"
+#include "BotSocialChatCatalogue.h"
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -13,12 +14,14 @@ class Player;
 class Group;
 class Channel;
 
-// Only LoadConfig and Update mutate state, at the world-thread map-update barrier.
+// Configuration, catalogue reloads and Update run on the world thread.
 class BotSocialMgr
 {
 public:
     static BotSocialMgr* instance();
     void LoadConfig();
+    bool ReloadChatCatalogue();
+    std::string ChatCatalogueStatus() const;
     void Update(uint32 diff);
     bool IsAutonomousLeader(uint64 guid) const;
     bool NeedsFullActivity(Player* player) const;
@@ -69,6 +72,7 @@ private:
     bool BotOnlyGroup(Group* group) const;
     bool IsOwnedGuild(uint32 id) const;
     BotSocial::Settings _settings;
+    BotSocial::ChatCatalogue _chatCatalogue;
     std::unordered_map<uint64,Profile> _profiles;
     std::unordered_map<uint64,uint64> _zoneNextTalk;
     std::unordered_map<uint64,uint64> _bgNextTalk;

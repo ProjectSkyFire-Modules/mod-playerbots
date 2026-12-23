@@ -343,3 +343,52 @@ announcements describe availability and do not create or queue a dungeon.
 Charter founders search for eligible signature candidates within `Playerbots.Social.Guilds.SignatureSearchRange` (default 2000 yards) and keep one target while travelling, then return to the registrar for native turn-in. The existing party recruitment range is independent. Status reports the per-faction guild cap and the current charter stage/signature count. Long travel routes use navmesh corners when smoothing exceeds its point budget; arrival includes height so a roof cannot count as an indoor destination.
 
 Signature selection considers nearby pool bots in distance order and checks at most 12 routes per selection. Unreachable candidates are skipped for one minute; an active pursuit is checked again as the founder travels. This avoids following a bot across an impassable cliff merely because its map coordinates are close.
+
+## Database chat catalogue
+
+Ambient conversations, LFG exchanges and battleground callouts are cached from the world database. Edit the tables, then run `.playerbots chat reload`; a rebuild or restart is not required for subsequent wording changes. `.playerbots chat status` shows the source, active spoken-line count and rejected rows. These commands reuse the existing playerbot reload/status RBAC permissions.
+
+The initial catalogue has **500 unique spoken lines**: 153 three-line exchanges (459 lines, including the LFG exchange) and 41 battleground lines. It preserves the original 100 lines and adds 400 lines with profanity and rowdy humor. The three lines of a conversation are stored together to keep replies coherent.
+
+- `playerbots_social_dialogue`: `id`, `topic`, `enabled`, `weight`, `opener`, `response`, `closing`.
+- Topics: 0 Greeting, 1 Rest, 2 Quest, 3 Level, 4 Party, 5 Guild, 6 Raid, 7 Journey, 8 LFG.
+- `playerbots_social_battleground_line`: `id`, `objective`, `carrying`, `enabled`, `weight`, `text`.
+- Battleground objectives use the exact keys already stored in the table. `carrying` is 0 for no flag, 1 for carrying, or 2 for either. Keep tactical text appropriate to its objective.
+- Set `enabled=0` to disable an entry. Weights from 1 through 10000 control relative selection frequency within the topic or applicable objective. Disabling every entry in a topic or objective silences that pool.
+- Ambient lines support `{name}` once per line. LFG additionally supports `{level}`, `{role}`, `{partner_level}`, `{partner_role}` and `{activity}`, each once per line. Battleground lines have no placeholders. Unknown placeholders, embedded newlines, empty text and templates longer than 200 bytes are rejected. Rendered messages must remain below 255 bytes.
+- Existing chat switches, audience checks, mute handling and cooldowns still apply. Reload cancels any pending exchange so disabled wording is not sent afterward. It does not reset chat cooldowns or reload the bot pool.
+- Missing tables at startup use compiled legacy phrases. A failed reload retains the current cache. Empty or disabled database pools do not silently reactivate fallback phrases.
+
+Example in the world database:
+
+```sql
+UPDATE playerbots_social_dialogue
+SET opener='Back for more trouble, {name}?', weight=2
+WHERE id=1001;
+
+UPDATE playerbots_social_battleground_line SET enabled=0 WHERE id=1001;
+```
+
+Then use:
+
+```text
+.playerbots chat reload
+.playerbots chat status
+```
+
+Use an unused positive ID for new entries. The migration uses `INSERT IGNORE`, so reapplying it preserves administrator edits and custom rows.
+
+### Install the chat tables
+
+The module has no automatic SQL importer. Manually import [sql/world/2026_12_22_world_00.sql](sql/world/2026_12_22_world_00.sql) into your **world database** before starting the updated module. This module-owned file uses the core filename format `YYYY_MM_DD_world_NN.sql`; it is distributed in this repository and does not go through the core updater.
+
+From a MySQL/MariaDB client connected to your server, replace `your_world_database` with the configured world database name and use the module file's full path:
+
+```sql
+USE your_world_database;
+SOURCE /path/to/mod-playerbots/sql/world/2026_12_22_world_00.sql;
+```
+
+On Windows, use a path such as `D:/SkyFire/source/SkyFire_548/modules/mod-playerbots/sql/world/2026_12_22_world_00.sql`. The import creates and seeds only the two chat tables described above. Keep applied files unchanged; future module SQL updates use new dated filenames and are imported manually in filename order within the appropriate database directory.
+
+If the updated server is already running, execute `.playerbots chat reload` after importing, then `.playerbots chat status`. The initial seed reports `source=database, phrases=500, exchanges=153, battleground lines=41, rejected=0`. Later wording edits only require the chat reload command.

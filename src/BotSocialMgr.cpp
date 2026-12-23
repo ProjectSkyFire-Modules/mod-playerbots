@@ -109,7 +109,53 @@ void BotSocialMgr::LoadConfig()
     _nextGuild=_clock+_settings.guildInterval;
     _nextSweep=0;
     _stateLoaded=false;
+    ReloadChatCatalogue();
     SF_LOG_INFO("modules","[mod-playerbots] Social: %s",Status().c_str());
+}
+
+bool BotSocialMgr::ReloadChatCatalogue()
+{
+    QueryResult tables=WorldDatabase.Query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('playerbots_social_dialogue','playerbots_social_battleground_line')");
+    if (!tables || tables->Fetch()[0].GetUInt32()!=2)
+    {
+        SF_LOG_WARN("modules","[mod-playerbots] Chat catalogue tables unavailable; retaining the current catalogue or compiled fallback.");
+        return false;
+    }
+    // A sentinel distinguishes an empty/disabled catalogue from a failed query.
+    QueryResult dialogues=WorldDatabase.Query("SELECT id,topic,weight,opener,response,closing FROM playerbots_social_dialogue WHERE enabled=1 UNION ALL SELECT 0,0,0,'','','' ORDER BY id");
+    QueryResult callouts=WorldDatabase.Query("SELECT id,objective,carrying,weight,text FROM playerbots_social_battleground_line WHERE enabled=1 UNION ALL SELECT 0,'',2,0,'' ORDER BY id");
+    if (!dialogues || !callouts)
+    {
+        SF_LOG_WARN("modules","[mod-playerbots] Chat catalogue reload failed; retaining the current catalogue.");
+        return false;
+    }
+    BotSocial::ChatCatalogue next;
+    do
+    {
+        Field* fields=dialogues->Fetch();if (!fields[0].GetUInt32()) continue;
+        BotSocial::Dialogue dialogue;dialogue.lines={{fields[3].GetString(),fields[4].GetString(),fields[5].GetString()}};
+        if (!next.AddDialogue(fields[1].GetUInt32(),fields[2].GetUInt32(),dialogue)) ++next.rejected;
+    } while (dialogues->NextRow());
+    do
+    {
+        Field* fields=callouts->Fetch();if (!fields[0].GetUInt32()) continue;
+        if (!next.AddCallout(fields[1].GetString(),fields[2].GetUInt32(),fields[3].GetUInt32(),fields[4].GetString())) ++next.rejected;
+    } while (callouts->NextRow());
+    next.loaded=true;
+    _chatCatalogue=std::move(next);
+    _conversation=Conversation{}; // Do not finish an exchange that an administrator just disabled.
+    SF_LOG_INFO("modules","[mod-playerbots] Chat catalogue: %s",ChatCatalogueStatus().c_str());
+    return true;
+}
+
+std::string BotSocialMgr::ChatCatalogueStatus() const
+{
+    std::ostringstream text;
+    text<<"source="<<(_chatCatalogue.loaded ? "database" : "compiled fallback")
+        <<", phrases="<<(_chatCatalogue.ExchangeCount()*3+_chatCatalogue.CalloutCount())
+        <<", exchanges="<<_chatCatalogue.ExchangeCount()<<", battleground lines="<<_chatCatalogue.CalloutCount()
+        <<", rejected="<<_chatCatalogue.rejected;
+    return text.str();
 }
 
 bool BotSocialMgr::Eligible(Player* player) const
@@ -288,35 +334,38 @@ void BotSocialMgr::BattlegroundChat(std::vector<uint64> const& guids)
         auto const* plan=sBotBattlegroundMgr->GetPlan(guid);if(!plan)continue;
         using namespace BotBattlegroundTactics;
         char const* line=nullptr;
+        char const* objective="default";
         switch(plan->objective)
         {
-            case Objective::CaptureGraveyard:line="Moving to secure a graveyard. Cover the banner.";break;
-            case Objective::DefendGraveyard:line="Holding our graveyard. Watch for a recapture.";break;
-            case Objective::AttackCaptain:line="Moving on their captain. Keep our healers covered.";break;
-            case Objective::AttackGeneral:line="Their defenses are weakened. Push their general together.";break;
-            case Objective::RideBoat:line="Staying aboard until we reach the beach.";break;
-            case Objective::BoardSiege:line="Taking a siege vehicle. Cover the driver.";break;
-            case Objective::BombardGate:line="Bringing the demolisher to the gate. Keep defenders off us.";break;
-            case Objective::DefendSiege:line="Watch the siege line. Stop their demolishers.";break;
-            case Objective::TakeRelic:line="The chamber is open. Push for the relic!";break;
-            case Objective::Prepare:line="Ready when the gates open. Let's stay together.";break;
-            case Objective::ExitStart:line="Heading down from the starting platform.";break;
-            case Objective::CaptureTower:line=plan->carrying?"I have the flag. Help secure this tower.":"Moving to take a tower. Watch for defenders.";break;
-            case Objective::DefendTower:line="I'll hold this tower. Call if you need support.";break;
-            case Objective::AssaultBase:line="I'm moving on a base. Cover the capture.";break;
-            case Objective::DefendBase:line="Holding this base. Keep an eye on the approaches.";break;
-            case Objective::DeliverFlag:line="I have the flag. Heading to a controlled tower.";break;
-            case Objective::ReturnHome:line="I have their flag. Heading back to our base.";break;
-            case Objective::HuntCarrier:line="Moving to intercept the enemy flag carrier.";break;
-            case Objective::EscortCarrier:line="I'm covering our flag carrier.";break;
-            case Objective::TakeFlag:line="I'm heading for the flag.";break;
-            case Objective::RecoverFlag:line="Moving to pick up the dropped flag.";break;
-            case Objective::ReturnFlag:line="I'll try to return our flag.";break;
-            case Objective::Guard:line="I'm watching our flag room.";break;
+            case Objective::CaptureGraveyard:objective="CaptureGraveyard";line="Moving to secure a graveyard. Cover the banner.";break;
+            case Objective::DefendGraveyard:objective="DefendGraveyard";line="Holding our graveyard. Watch for a recapture.";break;
+            case Objective::AttackCaptain:objective="AttackCaptain";line="Moving on their captain. Keep our healers covered.";break;
+            case Objective::AttackGeneral:objective="AttackGeneral";line="Their defenses are weakened. Push their general together.";break;
+            case Objective::RideBoat:objective="RideBoat";line="Staying aboard until we reach the beach.";break;
+            case Objective::BoardSiege:objective="BoardSiege";line="Taking a siege vehicle. Cover the driver.";break;
+            case Objective::BombardGate:objective="BombardGate";line="Bringing the demolisher to the gate. Keep defenders off us.";break;
+            case Objective::DefendSiege:objective="DefendSiege";line="Watch the siege line. Stop their demolishers.";break;
+            case Objective::TakeRelic:objective="TakeRelic";line="The chamber is open. Push for the relic!";break;
+            case Objective::Prepare:objective="Prepare";line="Ready when the gates open. Let's stay together.";break;
+            case Objective::ExitStart:objective="ExitStart";line="Heading down from the starting platform.";break;
+            case Objective::CaptureTower:objective="CaptureTower";line=plan->carrying?"I have the flag. Help secure this tower.":"Moving to take a tower. Watch for defenders.";break;
+            case Objective::DefendTower:objective="DefendTower";line="I'll hold this tower. Call if you need support.";break;
+            case Objective::AssaultBase:objective="AssaultBase";line="I'm moving on a base. Cover the capture.";break;
+            case Objective::DefendBase:objective="DefendBase";line="Holding this base. Keep an eye on the approaches.";break;
+            case Objective::DeliverFlag:objective="DeliverFlag";line="I have the flag. Heading to a controlled tower.";break;
+            case Objective::ReturnHome:objective="ReturnHome";line="I have their flag. Heading back to our base.";break;
+            case Objective::HuntCarrier:objective="HuntCarrier";line="Moving to intercept the enemy flag carrier.";break;
+            case Objective::EscortCarrier:objective="EscortCarrier";line="I'm covering our flag carrier.";break;
+            case Objective::TakeFlag:objective="TakeFlag";line="I'm heading for the flag.";break;
+            case Objective::RecoverFlag:objective="RecoverFlag";line="Moving to pick up the dropped flag.";break;
+            case Objective::ReturnFlag:objective="ReturnFlag";line="I'll try to return our flag.";break;
+            case Objective::Guard:objective="Guard";line="I'm watching our flag room.";break;
             default:line="Moving up. Keep our healers covered.";break;
         }
+        std::string message;
+        if (!_chatCatalogue.Battle(objective,plan->carrying,BotSocial::Mix(guid)+_bgLines,line,message)) continue;
         WorldPacket packet;
-        ChatHandler::BuildChatPacket(packet,ChatMsg::CHAT_MSG_INSTANCE,Language::LANG_UNIVERSAL,speaker,nullptr,line);
+        ChatHandler::BuildChatPacket(packet,ChatMsg::CHAT_MSG_INSTANCE,Language::LANG_UNIVERSAL,speaker,nullptr,message);
         group->BroadcastPacket(&packet,false);
         _bgNextTalk[key]=_clock+_settings.battlegroundCooldown;
         _profiles[guid].nextTalk=_clock+_settings.botCooldown;
@@ -366,7 +415,8 @@ void BotSocialMgr::StartConversation(std::vector<uint64> const& guids)
             Conversation conversation;
             conversation.first=first->GetGUID();conversation.second=second->GetGUID();conversation.scope=scope;
             conversation.channel=channel;conversation.due=_clock;
-            conversation.dialogue=BotSocial::MakeDialogue(topic,BotSocial::GetPersonality(first->GetGUID()),second->GetName(),_conversations+BotSocial::Mix(second->GetGUID()));
+            if (channel!=SocialChannel::LookingForGroup && !_chatCatalogue.Make(topic,BotSocial::GetPersonality(first->GetGUID()),second->GetName(),
+                _conversations+BotSocial::Mix(second->GetGUID()),conversation.dialogue)) continue;
             if (channel==SocialChannel::LookingForGroup)
             {
                 auto role=[](Player* bot)
@@ -374,9 +424,16 @@ void BotSocialMgr::StartConversation(std::vector<uint64> const& guids)
                     PlayerbotAI* ai=sPlayerbotMgr->GetBotAI(bot);uint8 const roles=ai ? ai->ComputeLfgRole() : 0;
                     return (roles & lfg::PLAYER_ROLE_TANK) ? "tank" : (roles & lfg::PLAYER_ROLE_HEALER) ? "healer" : "damage dealer";
                 };
-                conversation.dialogue.lines={{"Level "+std::to_string(first->getLevel())+" "+role(first)+" looking for a group. "+(first->getLevel()>=15 ? "Available for quests or a level-appropriate dungeon." : "Available for nearby quests."),
+                BotSocial::Dialogue fallback;fallback.lines={{"Level "+std::to_string(first->getLevel())+" "+role(first)+" looking for a group. "+(first->getLevel()>=15 ? "Available for quests or a level-appropriate dungeon." : "Available for nearby quests."),
                     "Level "+std::to_string(second->getLevel())+" "+role(second)+" available too. Happy to group up.",
                     "Send either of us a party invite if you have room. Let's get a balanced group together."}};
+                std::map<std::string,std::string> values={
+                    {"{name}",second->GetName()},
+                    {"{level}",std::to_string(first->getLevel())},{"{role}",role(first)},
+                    {"{partner_level}",std::to_string(second->getLevel())},{"{partner_role}",role(second)},
+                    {"{activity}",first->getLevel()>=15 ? "Available for quests or a level-appropriate dungeon." : "Available for nearby quests."}};
+                if (!_chatCatalogue.Recruitment(values,_conversations+BotSocial::Mix(second->GetGUID()),fallback,conversation.dialogue)) continue;
+
             }
             _conversation=std::move(conversation);
             profile.nextTalk=_clock+_settings.botCooldown;profile.partner=second->GetGUID();profile.level=first->getLevel();++profile.meetings;
@@ -603,6 +660,7 @@ std::string BotSocialMgr::Status() const
         <<"; conversations="<<_conversations<<", lines="<<_lines<<", active groups="<<_groups.size()
         <<", general/LFG lines="<<_generalLines<<"/"<<_lfgLines
         <<", formed parties/raids/guilds="<<_partiesFormed<<"/"<<_raidsFormed<<"/"<<_guildsFormed;
+    text<<"; chat catalogue "<<ChatCatalogueStatus();
     text<<"; guild cap/faction="<<_settings.maxGuildsPerFaction;
     if (_charter.owner)
         text<<", charter founder="<<GUID_LOPART(_charter.owner)

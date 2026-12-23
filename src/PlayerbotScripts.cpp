@@ -245,6 +245,12 @@ public:
 
     std::vector<ChatCommand> GetCommands() const override
     {
+        static std::vector<ChatCommand> playerbotChatCommandTable =
+        {
+            { "reload", PlayerbotsRBAC::RELOAD, true, &HandlePlayerbotChatReloadCommand, "Syntax: .playerbots chat reload", },
+            { "status", PlayerbotsRBAC::STATUS, true, &HandlePlayerbotChatStatusCommand, "Syntax: .playerbots chat status", },
+        };
+
         static std::vector<ChatCommand> playerbotCommandTable =
         {
             { "status", PlayerbotsRBAC::STATUS, true, &HandlePlayerbotStatusCommand, "", },
@@ -255,6 +261,7 @@ public:
             { "summon", PlayerbotsRBAC::SUMMON, false, &HandlePlayerbotSummonCommand, "", },
             { "list",   PlayerbotsRBAC::LIST, true, &HandlePlayerbotListCommand,   "", },
             { "reload", PlayerbotsRBAC::RELOAD, true, &HandlePlayerbotReloadCommand, "", },
+            { "chat", PlayerbotsRBAC::ROOT, true, nullptr, "", playerbotChatCommandTable },
             { "create", PlayerbotsRBAC::CREATE, true, &HandlePlayerbotCreateCommand, "", },
             { "wipe",   PlayerbotsRBAC::WIPE, true, &HandlePlayerbotWipeCommand,   "", },
             { "init",   PlayerbotsRBAC::INIT, true, &HandlePlayerbotInitCommand,   "", },
@@ -496,6 +503,23 @@ public:
         }
 
         handler->PSendSysMessage("Summoned %u bot(s) to your position.", count);
+        return true;
+    }
+
+    static bool HandlePlayerbotChatReloadCommand(ChatHandler* handler, char const* args)
+    {
+        if (args && *args) return false;
+        bool const loaded=sBotSocialMgr->ReloadChatCatalogue();
+        handler->PSendSysMessage("Bot chat catalogue %s. %s",loaded ? "reloaded" : "unchanged (reload failed)",
+            sBotSocialMgr->ChatCatalogueStatus().c_str());
+        if (!loaded) handler->SetSentErrorMessage(true);
+        return loaded;
+    }
+
+    static bool HandlePlayerbotChatStatusCommand(ChatHandler* handler, char const* args)
+    {
+        if (args && *args) return false;
+        handler->SendSysMessage(sBotSocialMgr->ChatCatalogueStatus().c_str());
         return true;
     }
 

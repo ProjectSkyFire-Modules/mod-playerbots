@@ -394,3 +394,37 @@ Closest equivalents for older one-shot orders:
 See `README.md` for build/config and `PORTING.md` for port status and backlog.
 
 Party/raid godmode: `.playerbots godparty on|off|status` affects yourself and online socket bots in your group. Requires godmode permission and checks bot security. Other human players and self-bots are skipped. In-game only; resets on logout.
+
+## Database chat catalogue
+
+Ambient conversations, LFG exchanges and battleground callouts are cached from the world database. Edit the tables, then run `.playerbots chat reload`; a rebuild or restart is not required for subsequent wording changes. `.playerbots chat status` shows the source, active spoken-line count and rejected rows. These commands reuse the existing playerbot reload/status RBAC permissions.
+
+The initial catalogue has **500 unique spoken lines**: 153 three-line exchanges (459 lines, including the LFG exchange) and 41 battleground lines. It preserves the original 100 lines and adds 400 lines with profanity and rowdy humor. The three lines of a conversation are stored together to keep replies coherent.
+
+- `playerbots_social_dialogue`: `id`, `topic`, `enabled`, `weight`, `opener`, `response`, `closing`.
+- Topics: 0 Greeting, 1 Rest, 2 Quest, 3 Level, 4 Party, 5 Guild, 6 Raid, 7 Journey, 8 LFG.
+- `playerbots_social_battleground_line`: `id`, `objective`, `carrying`, `enabled`, `weight`, `text`.
+- Battleground objectives use the exact keys already stored in the table. `carrying` is 0 for no flag, 1 for carrying, or 2 for either. Keep tactical text appropriate to its objective.
+- Set `enabled=0` to disable an entry. Weights from 1 through 10000 control relative selection frequency within the topic or applicable objective. Disabling every entry in a topic or objective silences that pool.
+- Ambient lines support `{name}` once per line. LFG additionally supports `{level}`, `{role}`, `{partner_level}`, `{partner_role}` and `{activity}`, each once per line. Battleground lines have no placeholders. Unknown placeholders, embedded newlines, empty text and templates longer than 200 bytes are rejected. Rendered messages must remain below 255 bytes.
+- Existing chat switches, audience checks, mute handling and cooldowns still apply. Reload cancels any pending exchange so disabled wording is not sent afterward. It does not reset chat cooldowns or reload the bot pool.
+- Missing tables at startup use compiled legacy phrases. A failed reload retains the current cache. Empty or disabled database pools do not silently reactivate fallback phrases.
+
+Example in the world database:
+
+```sql
+UPDATE playerbots_social_dialogue
+SET opener='Back for more trouble, {name}?', weight=2
+WHERE id=1001;
+
+UPDATE playerbots_social_battleground_line SET enabled=0 WHERE id=1001;
+```
+
+Then use:
+
+```text
+.playerbots chat reload
+.playerbots chat status
+```
+
+Use an unused positive ID for new entries. The module has no automatic SQL importer. Import `sql/world/2026_12_22_world_00.sql` manually into the world database, then reload the chat catalogue. See [the README installation instructions](README.md#install-the-chat-tables). Reapplying the migration preserves administrator edits and custom rows because its seed uses `INSERT IGNORE`.
